@@ -5,42 +5,42 @@
             'name' => 'Dress A- Line',
             'price' => 250000,
             'category' => 'wanita',
-            'image' => 'https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=600&q=80',
+            'image' => 'images/product/dress-a-line.jpg',
         ],
         [
             'slug' => 'kemeja-linen',
             'name' => 'Kemeja Linen',
             'price' => 250000,
             'category' => 'pria',
-            'image' => 'https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=600&q=80',
+            'image' => 'images/product/kemeja-linen.jpg',
         ],
         [
             'slug' => 'outer-linen',
             'name' => 'Outer Linen',
             'price' => 150000,
             'category' => 'wanita',
-            'image' => 'https://images.unsplash.com/photo-1551488831-00ddcb6c6bd3?auto=format&fit=crop&w=600&q=80',
+            'image' => 'images/product/outer-linen.jpg',
         ],
         [
             'slug' => 'rok-plisket',
             'name' => 'Rok Plisket',
             'price' => 100000,
             'category' => 'wanita',
-            'image' => 'https://images.unsplash.com/photo-1583496661160-fb5886a0aaaa?auto=format&fit=crop&w=600&q=80',
+            'image' => 'images/product/rok-plisket.jpg',
         ],
         [
             'slug' => 'brokat',
             'name' => 'Brokat',
             'price' => 70000,
             'category' => 'bahan',
-            'image' => 'https://images.unsplash.com/photo-1620799140408-edc6dcb6d633?auto=format&fit=crop&w=600&q=80',
+            'image' => 'images/product/brokat.jpg',
         ],
         [
             'slug' => 'linen',
             'name' => 'Linen',
             'price' => 60000,
             'category' => 'bahan',
-            'image' => 'https://images.unsplash.com/photo-1528459801416-a9e53bbf4e17?auto=format&fit=crop&w=600&q=80',
+            'image' => 'images/product/linen.jpg',
         ],
     ];
 @endphp
@@ -92,8 +92,15 @@
                 </a>
             </header>
 
-            {{-- Judul Halaman Pill "KATALOG" --}}
-            <div class="w-full border border-marunFigma/60 rounded-full py-1.5 text-center mb-2.5">
+            {{-- Judul Halaman Pill "KATALOG" + Tombol Kembali --}}
+            <div class="relative flex items-center justify-center w-full border border-marunFigma/60 rounded-full py-1.5 px-3 mb-2.5">
+                <a href="{{ url()->previous() !== url()->current() ? url()->previous() : route('dashboard') }}"
+                   aria-label="Kembali ke halaman sebelumnya"
+                   class="absolute left-3 text-marunFigma hover:opacity-75 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
+                    </svg>
+                </a>
                 <h1 class="text-xs font-bold tracking-widest text-marunFigma uppercase">KATALOG</h1>
             </div>
 
@@ -135,21 +142,39 @@
             <div id="katalog-grid" class="grid grid-cols-2 gap-x-3.5 gap-y-4">
                 @foreach ($catalogItems as $item)
                     @php
-                        $itemSlug = $item['slug'] ?? \Illuminate\Support\Str::slug($item['name']);
+                        $row = is_array($item) ? $item : (array) $item;
+                        $itemName = $row['name'] ?? ($row['title'] ?? 'Produk JahitKu');
+                        $itemSlug = $row['slug'] ?? \Illuminate\Support\Str::slug($itemName);
+                        $itemPrice = (int) ($row['price'] ?? 0);
+                        $itemCategory = $row['category'] ?? 'semua';
+                        $rawImage = trim((string) ($row['image'] ?? ''));
+
+                        $defaultAsset = $itemSlug
+                            ? "images/product/{$itemSlug}.jpg"
+                            : 'images/product/dress-a-line.jpg';
+
+                        $itemImgSrc = $rawImage !== ''
+                            ? (\Illuminate\Support\Str::startsWith($rawImage, ['http://', 'https://'])
+                                ? $rawImage
+                                : asset(ltrim($rawImage, '/')))
+                            : asset($defaultAsset);
+
+                        $fallbackImgSrc = asset($defaultAsset);
                     @endphp
                     <a href="{{ route('produk.detail', $itemSlug) }}"
                        class="katalog-card block group"
-                       data-name="{{ strtolower($item['name']) }}"
-                       data-category="{{ $item['category'] }}">
+                       data-name="{{ strtolower($itemName) }}"
+                       data-category="{{ $itemCategory }}">
                         <div class="w-full h-36 bg-stone-100 overflow-hidden">
-                            <img src="{{ $item['image'] }}"
-                                 alt="{{ $item['name'] }}"
+                            <img src="{{ $itemImgSrc }}"
+                                 onerror="this.onerror=null; this.src='{{ $fallbackImgSrc }}';"
+                                 alt="{{ $itemName }}"
                                  class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
                         </div>
                         <div class="pt-1.5">
-                            <h2 class="text-xs font-bold text-black leading-snug">{{ $item['name'] }}</h2>
+                            <h2 class="text-xs font-bold text-black leading-snug">{{ $itemName }}</h2>
                             <p class="text-[11px] font-medium text-stone-800 mt-0.5">
-                                Rp. {{ number_format($item['price'], 0, ',', '.') }}
+                                Rp. {{ number_format($itemPrice, 0, ',', '.') }}
                             </p>
                         </div>
                     </a>
@@ -184,7 +209,7 @@
                 <span>Keranjang</span>
             </a>
 
-           <a href="{{ route('notifikasi') }}" class="flex flex-col items-center gap-0.5 text-marunFigma/65 hover:text-marunFigma">
+            <a href="{{ route('notifikasi') }}" class="flex flex-col items-center gap-0.5 text-marunFigma/65 hover:text-marunFigma">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0a3 3 0 11-6 0h6z"/>
                 </svg>
@@ -192,9 +217,9 @@
             </a>
 
             <a href="{{ route('akun') }}" class="flex flex-col items-center gap-0.5 text-marunFigma/70 hover:text-marunFigma">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
-                    </svg>
+                </svg>
                 <span>Akun</span>
             </a>
         </nav>

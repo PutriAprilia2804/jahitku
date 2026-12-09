@@ -68,7 +68,13 @@
                 <h1 class="text-[11px] font-bold tracking-wider text-marunFigma uppercase">BERI ULASAN</h1>
             </div>
 
-            <form method="POST" action="{{ route('beri.ulasan.simpan') }}" class="space-y-5">
+            @if ($errors->any())
+                <div class="mb-4 rounded-xl bg-notifPink border border-marunFigma/50 px-3 py-2 text-[11px] text-black">
+                    {{ $errors->first() }}
+                </div>
+            @endif
+
+            <form method="POST" action="{{ route('beri.ulasan.simpan') }}" enctype="multipart/form-data" class="space-y-4">
                 @csrf
                 <input type="hidden" id="rating-input" name="rating" value="5">
 
@@ -92,9 +98,33 @@
                     <label for="comment-box" class="block text-xs font-bold text-black mb-1.5">Tulis Ulasan (Opsional) :</label>
                     <textarea id="comment-box"
                               name="comment"
-                              rows="5"
+                              rows="4"
                               placeholder="Tulis Ulasan"
                               class="w-full border border-marunFigma/70 rounded-md p-3 text-xs text-black placeholder-stone-400 focus:outline-none focus:border-marunFigma"></textarea>
+                </div>
+
+                <div>
+                    <label for="review-photos"
+                           class="block border border-dashed border-marunFigma/70 rounded-xl py-3 px-3 text-center cursor-pointer hover:bg-kremFigma/30 transition">
+                        <div class="flex justify-center text-marunFigma mb-1">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                            </svg>
+                        </div>
+                        <p id="review-photo-label" class="text-[11px] font-semibold text-black">
+                            Tambah Foto Hasil / Produk (Opsional)
+                        </p>
+                        <p class="text-[10px] text-stone-500 mt-0.5">Maksimal 3 foto (JPG, PNG, maks. 5 MB)</p>
+                        <input id="review-photos"
+                               name="photos[]"
+                               type="file"
+                               accept="image/png,image/jpeg"
+                               multiple
+                               class="hidden"
+                               onchange="handleReviewPhotos(this)">
+                    </label>
+
+                    <div id="review-photo-preview" class="mt-2 grid grid-cols-3 gap-2"></div>
                 </div>
 
                 <div class="flex justify-center pt-1">
@@ -114,6 +144,28 @@
             document.querySelectorAll('.star-btn').forEach((btn, idx) => {
                 btn.classList.toggle('text-amber-400', idx < val);
                 btn.classList.toggle('text-stone-300', idx >= val);
+            });
+        }
+
+        function handleReviewPhotos(input) {
+            const preview = document.getElementById('review-photo-preview');
+            const label = document.getElementById('review-photo-label');
+            preview.innerHTML = '';
+
+            if (!input.files || input.files.length === 0) {
+                label.textContent = 'Tambah Foto Hasil / Produk (Opsional)';
+                return;
+            }
+
+            const files = Array.from(input.files).slice(0, 3);
+            label.textContent = files.length + ' foto dipilih';
+
+            files.forEach(file => {
+                const img = document.createElement('img');
+                img.src = URL.createObjectURL(file);
+                img.alt = file.name;
+                img.className = 'w-full h-20 object-cover rounded-lg border border-marunFigma/30 bg-stone-100';
+                preview.appendChild(img);
             });
         }
     </script>

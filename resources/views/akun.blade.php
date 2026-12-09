@@ -94,8 +94,7 @@
             {{-- Profil Pengguna --}}
             <div class="flex items-center justify-between gap-3 mb-5">
                 <div class="flex items-center gap-3.5 min-w-0">
-                    <img src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=240&q=80"
-                         alt="{{ $displayName }}"
+                    <img src="{{ asset('images/profil.jpg') }}"
                          class="w-16 h-16 rounded-full object-cover border border-marunFigma/30 shrink-0">
                     <div class="min-w-0">
                         <p class="text-sm font-bold text-black truncate">{{ $displayName }}</p>

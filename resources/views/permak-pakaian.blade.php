@@ -63,11 +63,12 @@
                 <h1 class="text-[11px] font-bold tracking-wider text-marunFigma uppercase">PERMAK PAKAIAN</h1>
             </div>
 
-            <form method="POST" action="{{ route('permak.submit') }}" class="space-y-4">
+            <form method="POST" action="{{ route('permak.submit') }}" enctype="multipart/form-data" class="space-y-4">
                 @csrf
                 <input type="hidden" id="service-name" name="service_name" value="Ubah Ukuran">
                 <input type="hidden" id="service-price" name="service_price" value="25000">
                 <input type="hidden" id="garment-type" name="garment_type" value="Atasan">
+                <input type="hidden" id="garment-image" name="image" value="{{ asset('images/product/kemeja-linen.jpg') }}">
                 <input type="hidden" id="delivery-method" name="delivery_method" value="Antar ke toko">
 
                 {{-- 1. Pilih Layanan Permak (2x2) --}}
@@ -122,27 +123,49 @@
                 <div>
                     <p class="text-xs font-bold text-black mb-2">Pilih Jenis Pakaian</p>
                     @php
-                        $garments = ['Atasan', 'Rok', 'Celana', 'Dress'];
+                        $garments = [
+                            ['name' => 'Atasan', 'img' => asset('images/product/kemeja-linen.jpg')],
+                            ['name' => 'Rok', 'img' => asset('images/product/rok-plisket.jpg')],
+                            ['name' => 'Celana', 'img' => asset('images/product/outer-linen.jpg')],
+                            ['name' => 'Dress', 'img' => asset('images/product/dress-a-line.jpg')],
+                        ];
                     @endphp
                     <div class="grid grid-cols-4 gap-2">
                         @foreach ($garments as $idx => $grm)
                             <button type="button"
-                                    onclick="pickGarment('{{ $grm }}', this)"
+                                    onclick="pickGarment('{{ $grm['name'] }}', '{{ $grm['img'] }}', this)"
                                     class="garment-card bg-kremFigma rounded-xl py-2 px-1 flex flex-col items-center justify-center border-2 transition {{ $idx === 0 ? 'border-marunFigma shadow-sm' : 'border-marunFigma/30 hover:border-marunFigma/70' }}">
                                 <svg class="w-6 h-6 text-black mb-1" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
-                                    @if ($grm === 'Atasan')
+                                    @if ($grm['name'] === 'Atasan')
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M8 5l4 3 4-3 4 3-2 4-2-1v9H8v-9l-2 1-2-4 4-3z"/>
-                                    @elseif ($grm === 'Rok')
+                                    @elseif ($grm['name'] === 'Rok')
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M8 5h8l3 14H5L8 5zm2 0v3m4-3v3"/>
-                                    @elseif ($grm === 'Celana')
+                                    @elseif ($grm['name'] === 'Celana')
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M7 4h10l1 16h-4l-2-9-2 9H6L7 4z"/>
                                     @else
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M10 4h4l-1 4 4 4-2 8H9l-2-8 4-4-1-4z"/>
                                     @endif
                                 </svg>
-                                <span class="text-[10px] font-semibold text-black">{{ $grm }}</span>
+                                <span class="text-[10px] font-semibold text-black">{{ $grm['name'] }}</span>
                             </button>
                         @endforeach
+                    </div>
+
+                    {{-- Preview Gambar Otomatis / Upload --}}
+                    <div class="mt-2.5 flex items-center gap-2.5 border border-marunFigma/25 rounded-xl p-2 bg-stone-50/70">
+                        <img id="permak-preview-img"
+                             src="{{ asset('images/product/kemeja-linen.jpg') }}"
+                             onerror="this.onerror=null; this.src='{{ asset('images/product/dress-a-line.jpg') }}';"
+                             alt="Preview Pakaian Permak"
+                             class="w-11 h-14 rounded-lg object-cover bg-stone-200 shrink-0">
+                        <div class="min-w-0">
+                            <p id="permak-preview-title" class="text-[11px] font-bold text-black truncate">
+                                Referensi: Atasan
+                            </p>
+                            <p id="permak-preview-sub" class="text-[10px] text-stone-600 truncate">
+                                Gambar default otomatis dipakai jika tidak upload
+                            </p>
+                        </div>
                     </div>
                 </div>
 
@@ -169,7 +192,12 @@
                             Unggah gambar atau pilih dari galeri
                         </p>
                         <p class="text-[9px] text-stone-500 mt-0.5">(PNG, JPG atau 5 MB)</p>
-                        <input id="permak-image" type="file" accept="image/png,image/jpeg" class="hidden" onchange="handlePermakFile(this)">
+                        <input id="permak-image"
+                               name="permak_image"
+                               type="file"
+                               accept="image/png,image/jpeg"
+                               class="hidden"
+                               onchange="handlePermakFile(this)">
                     </label>
                 </div>
 
@@ -215,6 +243,9 @@
     <script>
         let baseServicePrice = 25000;
         let pickupFee = 0;
+        let selectedGarment = 'Atasan';
+        let selectedGarmentImg = @json(asset('images/product/kemeja-linen.jpg'));
+        let hasUploadedFile = false;
 
         function updateEstimateText() {
             const total = baseServicePrice + pickupFee;
@@ -236,14 +267,24 @@
             updateEstimateText();
         }
 
-        function pickGarment(garment, btn) {
+        function pickGarment(garment, imgUrl, btn) {
+            selectedGarment = garment;
+            selectedGarmentImg = imgUrl;
             document.getElementById('garment-type').value = garment;
+            document.getElementById('garment-image').value = imgUrl;
+
             document.querySelectorAll('.garment-card').forEach(el => {
                 el.classList.remove('border-marunFigma', 'shadow-sm');
                 el.classList.add('border-marunFigma/30');
             });
             btn.classList.remove('border-marunFigma/30');
             btn.classList.add('border-marunFigma', 'shadow-sm');
+
+            if (!hasUploadedFile) {
+                document.getElementById('permak-preview-img').src = imgUrl;
+                document.getElementById('permak-preview-title').textContent = 'Referensi: ' + garment;
+                document.getElementById('permak-preview-sub').textContent = 'Gambar default otomatis dipakai jika tidak upload';
+            }
         }
 
         function pickDelivery(method, btn) {
@@ -261,7 +302,18 @@
 
         function handlePermakFile(input) {
             if (input.files && input.files[0]) {
-                document.getElementById('permak-file-label').textContent = input.files[0].name;
+                const file = input.files[0];
+                hasUploadedFile = true;
+                document.getElementById('permak-file-label').textContent = file.name;
+                document.getElementById('permak-preview-img').src = URL.createObjectURL(file);
+                document.getElementById('permak-preview-title').textContent = 'Foto Upload: ' + file.name;
+                document.getElementById('permak-preview-sub').textContent = 'Akan disimpan ke keranjang saat klik Lanjut';
+            } else {
+                hasUploadedFile = false;
+                document.getElementById('permak-file-label').textContent = 'Unggah gambar atau pilih dari galeri';
+                document.getElementById('permak-preview-img').src = selectedGarmentImg;
+                document.getElementById('permak-preview-title').textContent = 'Referensi: ' + selectedGarment;
+                document.getElementById('permak-preview-sub').textContent = 'Gambar default otomatis dipakai jika tidak upload';
             }
         }
     </script>

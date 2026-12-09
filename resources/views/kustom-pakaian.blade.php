@@ -1,3 +1,99 @@
+@php
+    $catalogRefs = \Illuminate\Support\Facades\Schema::hasTable('products')
+        ? \Illuminate\Support\Facades\DB::table('products')->where('category', '!=', 'bahan')->take(4)->get()
+        : collect();
+
+    $refThumbs = [];
+    foreach ($catalogRefs as $prod) {
+        $pSlug = $prod->slug ?? null;
+        $pName = $prod->name ?? ($prod->title ?? 'Produk JahitKu');
+        $rawImg = trim((string) ($prod->image ?? ''));
+        $defaultAsset = $pSlug
+            ? "images/product/{$pSlug}.jpg"
+            : 'images/product/dress-a-line.jpg';
+
+        $imgUrl = $rawImg !== ''
+            ? (\Illuminate\Support\Str::startsWith($rawImg, ['http://', 'https://'])
+                ? $rawImg
+                : asset(ltrim($rawImg, '/')))
+            : asset($defaultAsset);
+
+        $refThumbs[] = [
+            'title' => $pName,
+            'img' => $imgUrl,
+            'fallback' => asset($defaultAsset),
+        ];
+    }
+
+    if (empty($refThumbs)) {
+        $refThumbs = [
+            [
+                'title' => 'Dress A-Line',
+                'img' => asset('images/product/dress-a-line.jpg'),
+                'fallback' => asset('images/product/dress-a-line.jpg'),
+            ],
+            [
+                'title' => 'Kemeja Linen',
+                'img' => asset('images/product/kemeja-linen.jpg'),
+                'fallback' => asset('images/product/kemeja-linen.jpg'),
+            ],
+        ];
+    }
+
+    $defaultRefImg = asset('images/product/dress-a-line.jpg');
+    $defaultRefTitle = 'Kustom Pakaian';
+
+    $dbFabrics = \Illuminate\Support\Facades\Schema::hasTable('products')
+        ? \Illuminate\Support\Facades\DB::table('products')->where('category', 'bahan')->take(8)->get()
+        : collect();
+
+    $fabrics = [];
+    foreach ($dbFabrics as $fabRow) {
+        $fSlug = $fabRow->slug ?? \Illuminate\Support\Str::slug($fabRow->name ?? 'bahan');
+        $fName = $fabRow->name ?? ($fabRow->title ?? 'Bahan');
+        $fRate = (int) ($fabRow->price ?? 150000);
+        $rawFabImg = trim((string) ($fabRow->image ?? ''));
+        $defaultFabAsset = "images/product/bahan/{$fSlug}.jpg";
+
+        $fabImgUrl = $rawFabImg !== ''
+            ? (\Illuminate\Support\Str::startsWith($rawFabImg, ['http://', 'https://'])
+                ? $rawFabImg
+                : asset(ltrim($rawFabImg, '/')))
+            : asset($defaultFabAsset);
+
+        $fabrics[] = [
+            'name' => $fName,
+            'rate' => $fRate,
+            'img' => $fabImgUrl,
+            'fallback' => asset('images/product/bahan/linen.jpg'),
+        ];
+    }
+
+    if (empty($fabrics)) {
+        $defaultFabricItems = [
+            ['name' => 'Satin Zara Premium', 'rate' => 210000, 'file' => 'satin-zara-premium.jpg'],
+            ['name' => 'Katun Toyobo', 'rate' => 140000, 'file' => 'katun-toyobo.jpg'],
+            ['name' => 'Brokat', 'rate' => 230000, 'file' => 'brokat.jpg'],
+            ['name' => 'Linen', 'rate' => 160000, 'file' => 'linen.jpg'],
+            ['name' => 'Silk', 'rate' => 250000, 'file' => 'silk.jpg'],
+            ['name' => 'Organza', 'rate' => 180000, 'file' => 'organza.jpg'],
+            ['name' => 'Velvet', 'rate' => 220000, 'file' => 'velvet.jpg'],
+            ['name' => 'Ceruty', 'rate' => 150000, 'file' => 'ceruty.jpg'],
+        ];
+
+        foreach ($defaultFabricItems as $df) {
+            $fabrics[] = [
+                'name' => $df['name'],
+                'rate' => $df['rate'],
+                'img' => asset('images/product/bahan/' . $df['file']),
+                'fallback' => asset('images/product/bahan/linen.jpg'),
+            ];
+        }
+    }
+
+    $initialFabric = $fabrics[0];
+@endphp
+
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -53,7 +149,7 @@
 
         {{-- ================= HEADER & STEPPER 1 - 4 ================= --}}
         <div id="main-custom-content" class="px-4 pt-4">
-            {{-- Header Logo --}}
+            {{-- Header Logo & Navigasi Katalog --}}
             <header class="flex items-center justify-between mb-3">
                 <a href="{{ route('dashboard') }}" class="inline-flex items-center gap-1.5">
                     <svg class="w-7 h-5 text-marunFigma" viewBox="0 0 120 90" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -63,6 +159,14 @@
                               stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
                     </svg>
                     <span class="font-brand text-sm font-bold tracking-wider text-marunFigma">JAHITKU</span>
+                </a>
+
+                <a href="{{ route('katalog') }}"
+                   class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-kremFigma/70 hover:bg-kremFigma border border-marunFigma/30 text-[10px] font-bold text-marunFigma transition">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/>
+                    </svg>
+                    <span>Katalog</span>
                 </a>
             </header>
 
@@ -110,26 +214,32 @@
                             Unggah gambar atau pilih dari galeri<br>
                             <span class="text-[10px] text-stone-500">(PNG, JPG atau 5 MB)</span>
                         </p>
-                        <input id="design-file" type="file" accept="image/png,image/jpeg" class="hidden" onchange="handleFileChange(this)">
+                        <input id="design-file"
+                               form="step-4"
+                               name="design_file"
+                               type="file"
+                               accept="image/png,image/jpeg"
+                               class="hidden"
+                               onchange="handleFileChange(this)">
                     </label>
                 </div>
 
                 <div>
-                    <p class="text-xs font-bold text-black mb-2">Atau Pilih dari Katalog</p>
-                    @php
-                        $refThumbs = [
-                            ['title' => 'Gaun Kustom Putih', 'img' => 'https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=300&q=80'],
-                            ['title' => 'Gaun Kustom Maroon', 'img' => 'https://images.unsplash.com/photo-1566174053879-31528523f8ae?auto=format&fit=crop&w=300&q=80'],
-                            ['title' => 'Dress Kustom Hijau', 'img' => 'https://images.unsplash.com/photo-1572804013309-59a88b7e92f1?auto=format&fit=crop&w=300&q=80'],
-                            ['title' => 'Dress Kustom Pink', 'img' => 'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?auto=format&fit=crop&w=300&q=80'],
-                        ];
-                    @endphp
+                    <div class="flex items-center justify-between mb-2">
+                        <p class="text-xs font-bold text-black">Atau Pilih dari Katalog</p>
+                        <a href="{{ route('katalog') }}" class="text-[10px] font-medium text-marunFigma/80 hover:underline">
+                            Lihat katalog
+                        </a>
+                    </div>
                     <div class="grid grid-cols-4 gap-2">
-                        @foreach ($refThumbs as $idx => $thumb)
+                        @foreach ($refThumbs as $thumb)
                             <button type="button"
-                                    onclick="pickRefDesign('{{ $thumb['title'] }}', '{{ $thumb['img'] }}', this)"
-                                    class="ref-thumb h-16 rounded-lg overflow-hidden border-2 {{ $idx === 1 ? 'border-marunFigma' : 'border-transparent' }} bg-stone-100">
-                                <img src="{{ $thumb['img'] }}" alt="{{ $thumb['title'] }}" class="w-full h-full object-cover">
+                                    onclick="pickRefDesign(@js($thumb['title']), @js($thumb['img']), @js($thumb['fallback']), this)"
+                                    class="ref-thumb h-16 rounded-lg overflow-hidden border-2 border-transparent bg-stone-100">
+                                <img src="{{ $thumb['img'] }}"
+                                     onerror="this.onerror=null; this.src='{{ $thumb['fallback'] }}';"
+                                     alt="{{ $thumb['title'] }}"
+                                     class="w-full h-full object-cover">
                             </button>
                         @endforeach
                     </div>
@@ -146,6 +256,7 @@
                 <div>
                     <label for="design-category" class="block text-xs font-bold text-black mb-1.5">Kategori</label>
                     <select id="design-category"
+                            onchange="syncRecommendedMeters()"
                             class="w-full border border-marunFigma/70 rounded-lg px-3 py-2 text-xs text-black bg-white focus:outline-none focus:border-marunFigma">
                         <option value="Gaun / Dress">Gaun / Dress</option>
                         <option value="Kemeja / Atasan">Kemeja / Atasan</option>
@@ -167,24 +278,15 @@
             <div id="step-2" class="step-panel hidden space-y-4">
                 <div>
                     <p class="text-xs font-bold text-black mb-2">Pilih Bahan</p>
-                    @php
-                        $fabrics = [
-                            ['name' => 'Satin Zara Premium', 'rate' => 210000, 'img' => 'https://images.unsplash.com/photo-1618354691373-d851c5c3a990?auto=format&fit=crop&w=300&q=80'],
-                            ['name' => 'Katun Toyobo', 'rate' => 140000, 'img' => 'https://images.unsplash.com/photo-1528459801416-a9e53bbf4e17?auto=format&fit=crop&w=300&q=80'],
-                            ['name' => 'Brokat', 'rate' => 230000, 'img' => 'https://images.unsplash.com/photo-1620799140408-edc6dcb6d633?auto=format&fit=crop&w=300&q=80'],
-                            ['name' => 'Linen', 'rate' => 160000, 'img' => 'https://images.unsplash.com/photo-1551488831-00ddcb6c6bd3?auto=format&fit=crop&w=300&q=80'],
-                            ['name' => 'Silk', 'rate' => 250000, 'img' => 'https://images.unsplash.com/photo-1583496661160-fb5886a0aaaa?auto=format&fit=crop&w=300&q=80'],
-                            ['name' => 'Organza', 'rate' => 180000, 'img' => 'https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=300&q=80'],
-                            ['name' => 'Velvet', 'rate' => 220000, 'img' => 'https://images.unsplash.com/photo-1566174053879-31528523f8ae?auto=format&fit=crop&w=300&q=80'],
-                            ['name' => 'Ceruty', 'rate' => 150000, 'img' => 'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?auto=format&fit=crop&w=300&q=80'],
-                        ];
-                    @endphp
                     <div class="grid grid-cols-4 gap-2">
                         @foreach ($fabrics as $idx => $fab)
                             <button type="button"
-                                    onclick="pickFabric('{{ $fab['name'] }}', {{ $fab['rate'] }}, this)"
+                                    onclick="pickFabric(@js($fab['name']), {{ $fab['rate'] }}, this)"
                                     class="fabric-card text-left rounded-lg overflow-hidden border-2 {{ $idx === 0 ? 'border-marunFigma' : 'border-transparent' }} bg-stone-50">
-                                <img src="{{ $fab['img'] }}" alt="{{ $fab['name'] }}" class="w-full h-14 object-cover">
+                                <img src="{{ $fab['img'] }}"
+                                     onerror="this.onerror=null; this.src='{{ $fab['fallback'] }}';"
+                                     alt="{{ $fab['name'] }}"
+                                     class="w-full h-14 object-cover">
                                 <div class="p-1">
                                     <p class="text-[9px] font-bold text-black truncate">{{ $fab['name'] }}</p>
                                     <p class="text-[8px] text-stone-600">Rp. {{ number_format($fab['rate'], 0, ',', '.') }}/m</p>
@@ -192,6 +294,22 @@
                             </button>
                         @endforeach
                     </div>
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label for="fabric-meters" class="text-xs font-bold text-black">Estimasi Kebutuhan Kain (Meter)</label>
+                        <span id="meter-hint" class="text-[10px] text-stone-500">Saran: 2.2 m</span>
+                    </div>
+                    <select id="fabric-meters"
+                            class="w-full border border-marunFigma/70 rounded-lg px-3 py-2 text-xs text-black bg-white focus:outline-none focus:border-marunFigma">
+                        <option value="1.5">1.5 meter</option>
+                        <option value="2">2.0 meter</option>
+                        <option value="2.2" selected>2.2 meter</option>
+                        <option value="2.5">2.5 meter</option>
+                        <option value="3">3.0 meter</option>
+                        <option value="3.5">3.5 meter</option>
+                    </select>
                 </div>
 
                 <div>
@@ -271,15 +389,20 @@
             </div>
 
             {{-- ==================== STEP 4: KONFIRMASI ==================== --}}
-            <form id="step-4" method="POST" action="{{ route('kustom.checkout') }}" class="step-panel hidden space-y-3.5">
+            <form id="step-4"
+                  method="POST"
+                  action="{{ route('kustom.checkout') }}"
+                  enctype="multipart/form-data"
+                  class="step-panel hidden space-y-3.5">
                 @csrf
-                <input type="hidden" id="out-title" name="title" value="Gaun Kustom Maroon">
+                <input type="hidden" id="out-title" name="title" value="{{ $defaultRefTitle }}">
                 <input type="hidden" id="out-category" name="category" value="Gaun / Dress">
-                <input type="hidden" id="out-fabric" name="fabric" value="Satin Zara Premium">
+                <input type="hidden" id="out-fabric" name="fabric" value="{{ $initialFabric['name'] }}">
                 <input type="hidden" id="out-color" name="color" value="#7F1D1D">
                 <input type="hidden" id="out-size" name="size_summary" value="Ukuran L (96 cm / 135 cm)">
                 <input type="hidden" id="out-notes" name="notes" value="">
-                <input type="hidden" id="out-total" name="total" value="1200000">
+                <input type="hidden" id="out-total" name="total" value="350000">
+                <input type="hidden" id="out-image" name="image" value="{{ $defaultRefImg }}">
 
                 {{-- Ringkasan Pesanan --}}
                 <div>
@@ -287,19 +410,20 @@
                     <div class="border border-marunFigma/70 rounded-xl p-3">
                         <div class="flex gap-3">
                             <img id="sum-img"
-                                 src="https://images.unsplash.com/photo-1566174053879-31528523f8ae?auto=format&fit=crop&w=300&q=80"
+                                 src="{{ $defaultRefImg }}"
+                                 onerror="this.onerror=null; this.src='{{ $defaultRefImg }}';"
                                  alt="Ringkasan"
                                  class="w-16 h-20 rounded-lg object-cover shrink-0 bg-stone-100">
                             <div class="text-[11px] leading-snug text-stone-800 min-w-0">
-                                <p id="sum-title" class="font-bold text-xs text-black">Gaun Kustom Maroon</p>
-                                <p id="sum-fabric" class="mt-0.5">Satin Zara Premium | 210.000/m |</p>
-                                <p id="sum-size">Kustom (2x2) + Lingkar dada : 96 cm, panjang : 135 cm</p>
-                                <p id="sum-notes" class="text-stone-600 truncate">Detail : Jangan terlalu ketat di...</p>
+                                <p id="sum-title" class="font-bold text-xs text-black">{{ $defaultRefTitle }}</p>
+                                <p id="sum-fabric" class="mt-0.5">{{ $initialFabric['name'] }} | {{ number_format($initialFabric['rate'], 0, ',', '.') }}/m |</p>
+                                <p id="sum-size">Size L (Lingkar dada : 96 cm, panjang : 135 cm)</p>
+                                <p id="sum-notes" class="text-stone-600 truncate">Detail : Sesuai referensi kustom</p>
                             </div>
                         </div>
                         <div class="flex items-center justify-between border-t border-stone-200 mt-2.5 pt-2 text-xs font-bold text-black">
                             <span>Total</span>
-                            <span id="sum-item-total">Rp 1.500.000</span>
+                            <span id="sum-item-total">Rp. 812.000</span>
                         </div>
                     </div>
                 </div>
@@ -327,16 +451,20 @@
                     <p class="text-xs font-bold text-black mb-1.5">Rincian Biaya</p>
                     <div class="border border-marunFigma/70 rounded-xl p-3 text-[11px] space-y-1 text-stone-800">
                         <div class="flex justify-between">
+                            <span id="label-fabric-cost">Biaya bahan :</span>
+                            <span id="cost-fabric" class="font-semibold text-black">Rp. 0</span>
+                        </div>
+                        <div class="flex justify-between">
                             <span>Estimasi jasa jahit :</span>
-                            <span id="cost-tailor" class="font-semibold text-black">Rp. 1.000.000</span>
+                            <span id="cost-tailor" class="font-semibold text-black">Rp. 300.000</span>
                         </div>
                         <div class="flex justify-between">
                             <span>Pola custom :</span>
-                            <span id="cost-pattern" class="font-semibold text-black">Rp. 200.000</span>
+                            <span id="cost-pattern" class="font-semibold text-black">Rp. 50.000</span>
                         </div>
                         <div class="flex justify-between border-t border-stone-200 pt-1.5 text-xs font-bold text-black">
                             <span>Total</span>
-                            <span id="cost-total">Rp. 1.200.000</span>
+                            <span id="cost-total">Rp. 350.000</span>
                         </div>
                     </div>
                 </div>
@@ -344,7 +472,7 @@
                 <div class="pt-1 flex justify-center">
                     <button type="submit"
                             class="bg-marunFigma hover:bg-marunHover text-white text-[11px] font-bold tracking-wide px-10 py-2.5 rounded-full transition">
-                        PEMBAYARAN
+                        Keranjang
                     </button>
                 </div>
             </form>
@@ -353,12 +481,16 @@
 
     <script>
         let currentStep = 1;
-        let selectedTitle = 'Gaun Kustom Maroon';
-        let selectedImg = 'https://images.unsplash.com/photo-1566174053879-31528523f8ae?auto=format&fit=crop&w=300&q=80';
-        let selectedFabric = 'Satin Zara Premium';
-        let selectedFabricRate = 210000;
+        let selectedRefSource = 'none';
+        let activeRefBtn = null;
+        let selectedTitle = @json($defaultRefTitle);
+        let selectedImg = @json($defaultRefImg);
+        let selectedFallbackImg = @json($defaultRefImg);
+        let selectedFabric = @json($initialFabric['name']);
+        let selectedFabricRate = @json($initialFabric['rate']);
         let selectedColor = '#7F1D1D';
         let selectedStdSize = 'L';
+        let meterManuallyChanged = false;
 
         const sizeSpecs = {
             'S': 'Lingkar dada : 86 cm, panjang : 130 cm',
@@ -367,6 +499,59 @@
             'XL': 'Lingkar dada : 102 cm, panjang : 138 cm',
             'XXL': 'Lingkar dada : 108 cm, panjang : 140 cm',
         };
+
+        const tailorByCategory = {
+            'Kemeja / Atasan': 200000,
+            'Gaun / Dress': 300000,
+            'Setelan / Celana': 350000,
+            'Kebaya / Busana Pesta': 500000,
+        };
+
+        const metersBySize = {
+            'S': 1.5,
+            'M': 2.0,
+            'L': 2.2,
+            'XL': 2.5,
+            'XXL': 3.0,
+        };
+
+        const categoryMeterDelta = {
+            'Kemeja / Atasan': -0.5,
+            'Setelan / Celana': 0.3,
+            'Gaun / Dress': 0,
+            'Kebaya / Busana Pesta': 0.5,
+        };
+
+        document.getElementById('fabric-meters').addEventListener('change', function () {
+            meterManuallyChanged = true;
+        });
+
+        function computeRecommendedMeters() {
+            const category = document.getElementById('design-category').value;
+            const tinggi = document.getElementById('m-tinggi').value.trim();
+            const dada = document.getElementById('m-dada').value.trim();
+            const pinggang = document.getElementById('m-pinggang').value.trim();
+            const pinggul = document.getElementById('m-pinggul').value.trim();
+            const tangan = document.getElementById('m-tangan').value.trim();
+            const hasCustomMeasure = Boolean(tinggi || dada || pinggang || pinggul || tangan);
+
+            let baseMeters = hasCustomMeasure ? 2.5 : (metersBySize[selectedStdSize] ?? 2.2);
+            const delta = categoryMeterDelta[category] ?? 0;
+            let totalMeters = Math.max(1.5, Math.min(3.5, Number((baseMeters + delta).toFixed(1))));
+
+            const allowed = [1.5, 2, 2.2, 2.5, 3, 3.5];
+            return allowed.reduce((prev, curr) =>
+                Math.abs(curr - totalMeters) < Math.abs(prev - totalMeters) ? curr : prev
+            );
+        }
+
+        function syncRecommendedMeters() {
+            const rec = computeRecommendedMeters();
+            document.getElementById('meter-hint').textContent = `Saran: ${rec} m`;
+            if (!meterManuallyChanged) {
+                document.getElementById('fabric-meters').value = String(rec);
+            }
+        }
 
         function formatRp(num) {
             return 'Rp. ' + Number(num).toLocaleString('id-ID');
@@ -403,23 +588,71 @@
             }
         }
 
-        function handleFileChange(input) {
-            if (input.files && input.files[0]) {
-                const file = input.files[0];
-                document.getElementById('upload-label').innerHTML =
-                    `<span class="font-semibold text-marunFigma">${file.name}</span><br><span class="text-[10px] text-stone-500">Siap dipakai sebagai referensi</span>`;
-                selectedImg = URL.createObjectURL(file);
-                selectedTitle = 'Kustom ' + file.name.replace(/\.[^/.]+$/, '');
-            }
-        }
-
-        function pickRefDesign(title, imgUrl, btn) {
-            selectedTitle = title;
-            selectedImg = imgUrl;
+        function clearCatalogSelection() {
             document.querySelectorAll('.ref-thumb').forEach(el => {
                 el.classList.remove('border-marunFigma');
                 el.classList.add('border-transparent');
             });
+        }
+
+        function resetRefToDefault() {
+            selectedRefSource = 'none';
+            activeRefBtn = null;
+            selectedTitle = @json($defaultRefTitle);
+            selectedImg = @json($defaultRefImg);
+            selectedFallbackImg = @json($defaultRefImg);
+            document.getElementById('out-image').value = selectedImg;
+            clearCatalogSelection();
+        }
+
+        function handleFileChange(input) {
+            if (input.files && input.files[0]) {
+                const file = input.files[0];
+                clearCatalogSelection();
+                activeRefBtn = null;
+                selectedRefSource = 'upload';
+                selectedTitle = 'Kustom ' + file.name.replace(/\.[^/.]+$/, '');
+                document.getElementById('upload-label').innerHTML =
+                    `<span class="font-semibold text-marunFigma">${file.name}</span><br><span class="text-[10px] text-stone-500">Siap dipakai sebagai referensi</span>`;
+
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    selectedImg = e.target.result;
+                    selectedFallbackImg = @json($defaultRefImg);
+                    const outImg = document.getElementById('out-image');
+                    if (outImg && String(selectedImg).length <= 250) {
+                        outImg.value = selectedImg;
+                    }
+                };
+                reader.readAsDataURL(file);
+            } else if (selectedRefSource === 'upload') {
+                document.getElementById('upload-label').innerHTML =
+                    `Unggah gambar atau pilih dari galeri<br><span class="text-[10px] text-stone-500">(PNG, JPG atau 5 MB)</span>`;
+                resetRefToDefault();
+            }
+        }
+
+        function pickRefDesign(title, imgUrl, fallbackUrl, btn) {
+            if (selectedRefSource === 'catalog' && activeRefBtn === btn) {
+                resetRefToDefault();
+                return;
+            }
+
+            const fileInput = document.getElementById('design-file');
+            if (fileInput) {
+                fileInput.value = '';
+                document.getElementById('upload-label').innerHTML =
+                    `Unggah gambar atau pilih dari galeri<br><span class="text-[10px] text-stone-500">(PNG, JPG atau 5 MB)</span>`;
+            }
+
+            selectedRefSource = 'catalog';
+            activeRefBtn = btn;
+            selectedTitle = title;
+            selectedImg = imgUrl;
+            selectedFallbackImg = fallbackUrl || @json($defaultRefImg);
+            document.getElementById('out-image').value = selectedImg;
+
+            clearCatalogSelection();
             btn.classList.remove('border-transparent');
             btn.classList.add('border-marunFigma');
         }
@@ -452,46 +685,76 @@
             btn.classList.remove('bg-white', 'text-black', 'border-stone-400');
             btn.classList.add('bg-marunFigma', 'text-white', 'border-marunFigma');
             document.getElementById('std-size-info').textContent = sizeSpecs[sz] || sizeSpecs['L'];
+            syncRecommendedMeters();
         }
 
         function startEstimateAndGoStep4() {
             const loading = document.getElementById('loading-screen');
             loading.classList.remove('hidden');
 
-            const customDada = document.getElementById('m-dada').value.trim();
-            const customPinggang = document.getElementById('m-pinggang').value.trim();
-            const hasCustomMeasure = Boolean(customDada || customPinggang);
+            syncRecommendedMeters();
+
+            const category = document.getElementById('design-category').value;
+            const tinggi = document.getElementById('m-tinggi').value.trim();
+            const dada = document.getElementById('m-dada').value.trim();
+            const pinggang = document.getElementById('m-pinggang').value.trim();
+            const pinggul = document.getElementById('m-pinggul').value.trim();
+            const tangan = document.getElementById('m-tangan').value.trim();
+
+            const hasCustomMeasure = Boolean(tinggi || dada || pinggang || pinggul || tangan);
+            const fabricMeters = parseFloat(document.getElementById('fabric-meters').value) || 2.2;
+
+            // 1. Biaya jasa jahit berdasarkan kategori
+            const tailorCost = tailorByCategory[category] ?? 300000;
+
+            // 2. Biaya pola berdasarkan metode ukuran (standar vs kustom)
+            const patternCost = hasCustomMeasure ? 75000 : 50000;
+
+            // 3. Biaya bahan berdasarkan harga/m x panjang kain (meter)
+            const fabricCost = Math.round(selectedFabricRate * fabricMeters);
+
+            const totalCost = tailorCost + patternCost + fabricCost;
 
             const sizeSummary = hasCustomMeasure
-                ? `Kustom (${customDada || '-'} / ${customPinggang || '-'} cm)`
+                ? `Kustom (LD:${dada || '-'} / LP:${pinggang || '-'} / Pjg:${tinggi || '-'} cm)`
                 : `Size ${selectedStdSize} (${sizeSpecs[selectedStdSize]})`;
 
-            const tailorCost = 1000000;
-            const patternCost = hasCustomMeasure ? 250000 : 200000;
-            const totalCost = tailorCost + patternCost;
-            const itemCardTotal = totalCost + (selectedFabricRate * 2);
-
-            const notes = (document.getElementById('design-notes').value.trim() || document.getElementById('fabric-notes').value.trim() || 'Sesuai referensi kustom');
+            const notes = (
+                document.getElementById('design-notes').value.trim() ||
+                document.getElementById('fabric-notes').value.trim() ||
+                'Sesuai referensi kustom'
+            );
 
             setTimeout(() => {
-                document.getElementById('sum-img').src = selectedImg;
+                const sumImgEl = document.getElementById('sum-img');
+                sumImgEl.onerror = function () {
+                    this.onerror = null;
+                    this.src = selectedFallbackImg;
+                };
+                sumImgEl.src = selectedImg;
+
                 document.getElementById('sum-title').textContent = selectedTitle;
-                document.getElementById('sum-fabric').textContent = `${selectedFabric} | ${Number(selectedFabricRate).toLocaleString('id-ID')}/m |`;
+                document.getElementById('sum-fabric').textContent = `${selectedFabric} | ${Number(selectedFabricRate).toLocaleString('id-ID')}/m (${fabricMeters}m) |`;
                 document.getElementById('sum-size').textContent = sizeSummary;
                 document.getElementById('sum-notes').textContent = `Detail : ${notes}`;
-                document.getElementById('sum-item-total').textContent = formatRp(itemCardTotal);
+                document.getElementById('sum-item-total').textContent = formatRp(totalCost);
 
+                document.getElementById('label-fabric-cost').textContent = `Biaya bahan (${fabricMeters}m) :`;
+                document.getElementById('cost-fabric').textContent = formatRp(fabricCost);
                 document.getElementById('cost-tailor').textContent = formatRp(tailorCost);
                 document.getElementById('cost-pattern').textContent = formatRp(patternCost);
                 document.getElementById('cost-total').textContent = formatRp(totalCost);
 
                 document.getElementById('out-title').value = selectedTitle;
-                document.getElementById('out-category').value = document.getElementById('design-category').value;
+                document.getElementById('out-category').value = category;
                 document.getElementById('out-fabric').value = selectedFabric;
                 document.getElementById('out-color').value = selectedColor;
                 document.getElementById('out-size').value = sizeSummary;
                 document.getElementById('out-notes').value = notes;
                 document.getElementById('out-total').value = totalCost;
+                if (String(selectedImg).length <= 250) {
+                    document.getElementById('out-image').value = selectedImg;
+                }
 
                 loading.classList.add('hidden');
                 goToStep(4);

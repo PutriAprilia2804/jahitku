@@ -1,9 +1,37 @@
+@php
+    $slug = $product['slug'] ?? ($product->slug ?? null);
+    $name = $product['name'] ?? ($product->name ?? 'Produk JahitKu');
+    $price = $product['price'] ?? ($product->price ?? 250000);
+    $originalPrice = $product['original_price'] ?? ($product->original_price ?? null);
+    $discount = $product['discount'] ?? ($product->discount ?? null);
+    $rating = $product['rating'] ?? ($product->rating ?? '4.9');
+    $reviews = $product['reviews'] ?? ($product->reviews ?? 0);
+    $description = $product['description'] ?? ($product->description ?? '');
+    $colors = $product['colors'] ?? ['#5E1418'];
+    $sizes = $product['sizes'] ?? ['All Size'];
+
+    $rawImage = trim((string) ($product['image'] ?? ($product->image ?? '')));
+    $defaultAsset = $slug
+        ? "images/product/{$slug}.jpg"
+        : 'images/product/dress-a-line.jpg';
+
+    if ($rawImage !== '') {
+        $productImgSrc = \Illuminate\Support\Str::startsWith($rawImage, ['http://', 'https://'])
+            ? $rawImage
+            : asset(ltrim($rawImage, '/'));
+    } else {
+        $productImgSrc = asset($defaultAsset);
+    }
+
+    $fallbackImgSrc = asset($defaultAsset);
+@endphp
+
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ $product['name'] }} - Detail Produk JahitKu</title>
+    <title>{{ $name }} - Detail Produk JahitKu</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -106,51 +134,57 @@
 
             {{-- Foto Produk --}}
             <div class="w-full h-56 rounded-xl overflow-hidden bg-stone-100 mb-3.5">
-                <img src="{{ $product['image'] }}"
-                     alt="{{ $product['name'] }}"
+                <img src="{{ $productImgSrc }}"
+                     onerror="this.onerror=null; this.src='{{ $fallbackImgSrc }}';"
+                     alt="{{ $name }}"
                      class="w-full h-full object-cover">
             </div>
 
             {{-- Nama & Rating --}}
             <div class="flex items-center justify-between gap-2">
-                <h2 class="text-sm font-bold text-black">{{ $product['name'] }}</h2>
+                <h2 class="text-sm font-bold text-black">{{ $name }}</h2>
                 <div class="flex items-center gap-1 text-[11px] text-stone-700 shrink-0">
                     <span class="text-amber-400">★</span>
-                    <span class="font-semibold text-black">{{ $product['rating'] }}</span>
-                    <span>({{ $product['reviews'] }})</span>
+                    <span class="font-semibold text-black">{{ $rating }}</span>
+                    <span>({{ $reviews }})</span>
                 </div>
             </div>
 
             {{-- Harga & Diskon --}}
             <div class="flex items-baseline gap-2 mt-1">
                 <span class="text-base font-bold text-black">
-                    Rp {{ number_format($product['price'], 0, ',', '.') }}
+                    Rp {{ number_format((float) $price, 0, ',', '.') }}
                 </span>
-                <span class="text-[11px] text-stone-400 line-through">
-                    Rp {{ number_format($product['original_price'], 0, ',', '.') }}
-                </span>
-                <span class="text-[11px] font-bold text-pink-600">
-                    {{ $product['discount'] }}
-                </span>
+                @if (!empty($originalPrice))
+                    <span class="text-[11px] text-stone-400 line-through">
+                        Rp {{ number_format((float) $originalPrice, 0, ',', '.') }}
+                    </span>
+                @endif
+                @if (!empty($discount))
+                    <span class="text-[11px] font-bold text-pink-600">
+                        {{ $discount }}
+                    </span>
+                @endif
             </div>
 
             {{-- Deskripsi --}}
             <p class="text-[11px] text-stone-700 leading-relaxed mt-2">
-                {{ $product['description'] }}
+                {{ $description }}
             </p>
 
             {{-- Form Tambah ke Keranjang --}}
             <form id="cart-form" method="POST" action="{{ route('keranjang.tambah') }}" class="mt-3.5">
                 @csrf
-                <input type="hidden" name="slug" value="{{ $product['slug'] }}">
-                <input type="hidden" id="selected-color" name="color" value="{{ $product['colors'][0] }}">
-                <input type="hidden" id="selected-size" name="size" value="{{ $product['sizes'][0] }}">
+                <input type="hidden" name="slug" value="{{ $slug }}">
+                <input type="hidden" name="image" value="{{ $rawImage !== '' ? $rawImage : $defaultAsset }}">
+                <input type="hidden" id="selected-color" name="color" value="{{ $colors[0] ?? '#5E1418' }}">
+                <input type="hidden" id="selected-size" name="size" value="{{ $sizes[0] ?? 'All Size' }}">
 
                 {{-- Pilihan Warna --}}
                 <div>
                     <p class="text-xs font-bold text-black mb-1.5">Warna:</p>
                     <div class="flex items-center gap-2.5">
-                        @foreach ($product['colors'] as $idx => $hex)
+                        @foreach ($colors as $idx => $hex)
                             <button type="button"
                                     onclick="pickColor('{{ $hex }}', this)"
                                     style="background-color: {{ $hex }}"
@@ -165,7 +199,7 @@
                 <div class="mt-3.5">
                     <p class="text-xs font-bold text-black mb-1.5">Size:</p>
                     <div class="flex items-center gap-2">
-                        @foreach ($product['sizes'] as $idx => $sz)
+                        @foreach ($sizes as $idx => $sz)
                             <button type="button"
                                     onclick="pickSize('{{ $sz }}', this)"
                                     class="size-btn min-w-[34px] px-2.5 py-1 rounded text-xs font-semibold border transition {{ $idx === 0 ? 'bg-marunFigma text-white border-marunFigma' : 'bg-white text-black border-stone-500 hover:border-marunFigma' }}">
@@ -186,10 +220,10 @@
             <div class="grid grid-cols-2 gap-3 mt-2.5">
                 <a id="chat-seller-link"
                    href="{{ route('chat.room', [
-                       'produk' => $product['name'],
-                       'harga'  => $product['price'],
-                       'warna'  => $product['colors'][0] ?? '',
-                       'ukuran' => $product['sizes'][0] ?? '',
+                       'produk' => $name,
+                       'harga'  => $price,
+                       'warna'  => $colors[0] ?? '',
+                       'ukuran' => $sizes[0] ?? '',
                    ]) }}"
                    class="flex items-center justify-center gap-1.5 border border-marunFigma/70 rounded-full py-2 text-xs font-semibold text-black hover:bg-kremFigma/40 transition">
                     <svg class="w-4 h-4 text-marunFigma" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
@@ -200,7 +234,8 @@
 
                 <form method="POST" action="{{ route('wishlist.toggle') }}">
                     @csrf
-                    <input type="hidden" name="slug" value="{{ $product['slug'] }}">
+                    <input type="hidden" name="slug" value="{{ $slug }}">
+                    <input type="hidden" name="image" value="{{ $rawImage !== '' ? $rawImage : $defaultAsset }}">
                     <button type="submit"
                             class="w-full flex items-center justify-center gap-1.5 border border-marunFigma/70 rounded-full py-2 text-xs font-semibold text-black hover:bg-notifPink/50 transition">
                         <svg class="w-4 h-4 {{ $isWishlisted ? 'text-pink-600 fill-pink-600' : 'text-pink-500' }}"
@@ -219,8 +254,8 @@
 
     <script>
         const baseChatUrl = @json(route('chat.room'));
-        const productName = @json($product['name']);
-        const productPrice = @json($product['price']);
+        const productName = @json($name);
+        const productPrice = @json($price);
 
         function syncChatSellerUrl() {
             const color = document.getElementById('selected-color').value;

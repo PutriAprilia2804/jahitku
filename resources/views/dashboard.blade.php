@@ -13,13 +13,13 @@
                 'slug' => 'dress-a-line',
                 'name' => 'Dress A- Line',
                 'price' => 250000,
-                'image' => 'https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=600&q=80',
+                'image' => 'images/product/dress-a-line.jpg',
             ],
             (object) [
                 'slug' => 'kemeja-linen',
                 'name' => 'Kemeja Linen',
                 'price' => 250000,
-                'image' => 'https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=600&q=80',
+                'image' => 'images/product/kemeja-linen.jpg',
             ],
         ]);
     }
@@ -57,9 +57,9 @@
 <body class="bg-stone-200 text-marunFigma antialiased">
     <div class="min-h-screen max-w-[430px] mx-auto bg-white shadow-xl flex flex-col justify-between relative pb-20">
 
-        {{-- ================= POPUP SAPAAN BERANDA (LANGSUNG MUNCUL SAAT MASUK BERANDA) ================= --}}
-        <div id="notif-popup" onclick="this.classList.add('hidden')"
-             class="absolute top-3 left-4 right-4 z-40 bg-notifPink border border-marunFigma/20 rounded-2xl px-4 py-4 text-center shadow-lg cursor-pointer transition">
+        {{-- ================= POPUP SAPAAN BERANDA ================= --}}
+        <div id="notif-popup" onclick="closeWelcomePopup()"
+             class="hidden absolute top-3 left-4 right-4 z-40 bg-notifPink border border-marunFigma/20 rounded-2xl px-4 py-4 text-center shadow-lg cursor-pointer transition">
             <div class="text-2xl leading-none mb-1.5">👋</div>
             <p class="text-xs font-bold text-marunFigma leading-snug">
                 Selamat datang di JAHITKU,<br>mau cari apa hari ini??
@@ -81,7 +81,7 @@
                     </div>
                 </div>
 
-                <form method="POST" action="{{ route('logout') }}">
+                <form method="POST" action="{{ route('logout') }}" onsubmit="sessionStorage.removeItem(welcomeKey)">
                     @csrf
                     <button type="submit" class="w-full bg-marunFigma hover:bg-marunHover text-white text-xs font-semibold py-2.5 rounded-full transition">
                         Keluar (Logout)
@@ -105,11 +105,11 @@
                 </a>
 
                 <div class="flex items-center gap-3 text-marunFigma">
-                <a href="{{ route('notifikasi') }}" class="flex flex-col items-center gap-0.5 text-marunFigma/65 hover:text-marunFigma">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                     <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0a3 3 0 11-6 0h6z"/>
-                    </svg>
-                </a>
+                    <a href="{{ route('notifikasi') }}" class="flex flex-col items-center gap-0.5 text-marunFigma/65 hover:text-marunFigma">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0a3 3 0 11-6 0h6z"/>
+                        </svg>
+                    </a>
                     <button type="button" onclick="toggleDrawer()" aria-label="Menu" class="p-1 hover:opacity-75">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
@@ -148,7 +148,7 @@
                 </div>
                 <div class="col-span-5 relative bg-amber-100">
                     <img src="{{ asset('images/hero-custom.jpg') }}"
-                         onerror="this.src='https://images.unsplash.com/photo-1583391733956-6c78276477e2?auto=format&fit=crop&w=500&q=80'"
+                         onerror="this.onerror=null; this.src='{{ asset('images/product/dress-a-line.jpg') }}';"
                          alt="Custom Pakaian JahitKu"
                          class="w-full h-full object-cover">
                 </div>
@@ -157,39 +157,43 @@
             {{-- 4 Kategori --}}
             <section class="grid grid-cols-4 gap-2.5 text-center mb-6">
                 <a href="{{ route('kustom.pakaian') }}" class="flex flex-col items-center group">
-                    <div class="w-14 h-14 rounded-2xl bg-kremFigma border border-marunFigma/60 flex items-center justify-center text-marunFigma group-hover:scale-105 transition">
-                        <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 4l3 2 3-2 2 4-2 2 2 10H7l2-10-2-2 2-4z"/>
+                    <div class="w-[52px] h-[52px] rounded-lg bg-kremFigma border border-marunFigma/75 flex items-center justify-center text-marunFigma group-hover:scale-105 transition">
+                        <svg class="w-8 h-8" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M18 9h3l3 5 3-5h3l1 6-2 4 4 19H15l4-19-2-4 1-6z"/>
                         </svg>
                     </div>
-                    <span class="mt-1.5 text-[10px] font-semibold text-marunFigma leading-tight">Kustom<br>Pakaian</span>
+                    <span class="mt-1.5 text-[10px] font-bold text-[#1F1F1F] leading-tight">Kustom<br>Pakaian</span>
                 </a>
 
                 <a href="{{ route('permak.pakaian') }}" class="flex flex-col items-center group">
-                     <div class="w-14 h-14 rounded-2xl bg-kremFigma border border-marunFigma/60 flex items-center justify-center text-marunFigma group-hover:scale-105 transition">
-                         <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l7-7 2 2-7 7-3 1 1-3zM5 7l4 4M9 7l-4 4"/>
+                    <div class="w-[52px] h-[52px] rounded-lg bg-kremFigma border border-marunFigma/75 flex items-center justify-center text-marunFigma group-hover:scale-105 transition">
+                        <svg class="w-8 h-8" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M17 11l19 19 2 6-6-2-19-19a4.2 4.2 0 114-4z"/>
+                            <circle cx="15.5" cy="15.5" r="1.3" fill="currentColor" stroke="none"/>
+                            <path d="M22 14c-5-2-9 2-8 7 1 4 6 5 7 9 .8 3-2 6-5 6"/>
                         </svg>
                     </div>
-                     <span class="mt-1.5 text-[10px] font-semibold text-marunFigma leading-tight">Permak<br>Pakaian</span>
+                    <span class="mt-1.5 text-[10px] font-bold text-[#1F1F1F] leading-tight">Permak<br>Pakaian</span>
                 </a>
 
                 <button type="button" onclick="setFilter('Dress')" class="flex flex-col items-center group">
-                    <div class="w-14 h-14 rounded-2xl bg-kremFigma border border-marunFigma/60 flex items-center justify-center text-marunFigma group-hover:scale-105 transition">
-                        <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M10 4h4l-1 4 4 4-2 8H9l-2-8 4-4-1-4z"/>
+                    <div class="w-[52px] h-[52px] rounded-lg bg-kremFigma border border-marunFigma/75 flex items-center justify-center text-marunFigma group-hover:scale-105 transition">
+                        <svg class="w-8 h-8" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M18 10c1 2 4 2 6 2s5 0 6-2c1.5 2.5 1 6-1 8l-1 4h-8l-1-4c-2-2-2.5-5.5-1-8z"/>
+                            <line x1="19" y1="22" x2="29" y2="22" stroke-width="3.2"/>
+                            <path d="M19 22c-4 3-7 8-6 13 1 3 5 3 7 1 2 2 2 2 4 0 2 2 2 2 4 0 2 2 6 2 7-1 1-5-2-10-6-13"/>
                         </svg>
                     </div>
-                    <span class="mt-1.5 text-[10px] font-semibold text-marunFigma leading-tight">Wanita</span>
+                    <span class="mt-1.5 text-[10px] font-bold text-[#1F1F1F] leading-tight">Wanita</span>
                 </button>
 
                 <button type="button" onclick="setFilter('Kemeja')" class="flex flex-col items-center group">
-                    <div class="w-14 h-14 rounded-2xl bg-kremFigma border border-marunFigma/60 flex items-center justify-center text-marunFigma group-hover:scale-105 transition">
-                        <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 5l4 3 4-3 4 3-2 4-2-1v9H8v-9l-2 1-2-4 4-3z"/>
+                    <div class="w-[52px] h-[52px] rounded-lg bg-kremFigma border border-marunFigma/75 flex items-center justify-center text-marunFigma group-hover:scale-105 transition">
+                        <svg class="w-8 h-8" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M19 10c1.5 2.5 8.5 2.5 10 0l7 4-3 7-4-2v19H17V19l-4 2-3-7 7-4z"/>
                         </svg>
                     </div>
-                    <span class="mt-1.5 text-[10px] font-semibold text-marunFigma leading-tight">Pria</span>
+                    <span class="mt-1.5 text-[10px] font-bold text-[#1F1F1F] leading-tight">Pria</span>
                 </button>
             </section>
 
@@ -208,9 +212,22 @@
                             $itemSlug = $item->slug ?? null;
                             $itemName = $item->name ?? ($item->title ?? 'Produk JahitKu');
                             $itemPrice = $item->price ?? 250000;
-                            $itemImg = !empty($item->image)
-                                ? (\Illuminate\Support\Str::startsWith($item->image, ['http://', 'https://']) ? $item->image : asset($item->image))
-                                : 'https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=600&q=80';
+                            $rawImage = trim((string) ($item->image ?? ''));
+
+                            $defaultAsset = $itemSlug
+                                ? "images/product/{$itemSlug}.jpg"
+                                : 'images/product/dress-a-line.jpg';
+
+                            if ($rawImage !== '') {
+                                $itemImg = \Illuminate\Support\Str::startsWith($rawImage, ['http://', 'https://'])
+                                    ? $rawImage
+                                    : asset(ltrim($rawImage, '/'));
+                            } else {
+                                $itemImg = asset($defaultAsset);
+                            }
+
+                            $fallbackImg = asset($defaultAsset);
+
                             $detailHref = ($itemSlug && Route::has('produk.detail') && function_exists('jahitkuProducts') && array_key_exists($itemSlug, jahitkuProducts()))
                                 ? route('produk.detail', $itemSlug)
                                 : null;
@@ -219,14 +236,14 @@
                             @if ($detailHref)
                                 <a href="{{ $detailHref }}" class="block w-full h-36 bg-stone-100 overflow-hidden">
                                     <img src="{{ $itemImg }}"
-                                         onerror="this.src='https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=600&q=80'"
+                                         onerror="this.onerror=null; this.src='{{ $fallbackImg }}';"
                                          alt="{{ $itemName }}"
                                          class="w-full h-full object-cover">
                                 </a>
                             @else
                                 <div class="w-full h-36 bg-stone-100 overflow-hidden">
                                     <img src="{{ $itemImg }}"
-                                         onerror="this.src='https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=600&q=80'"
+                                         onerror="this.onerror=null; this.src='{{ $fallbackImg }}';"
                                          alt="{{ $itemName }}"
                                          class="w-full h-full object-cover">
                                 </div>
@@ -260,29 +277,47 @@
             </a>
 
             <a href="{{ route('keranjang') }}" class="flex flex-col items-center gap-0.5 text-marunFigma/65 hover:text-marunFigma">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2 9m12-9l2 9M9 22a1 1 0 100-2 1 1 0 000 2zm8 0a1 1 0 100-2 1 1 0 000 2z"/>
-                    </svg>
-             <span>Keranjang</span>
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2 9m12-9l2 9M9 22a1 1 0 100-2 1 1 0 000 2zm8 0a1 1 0 100-2 1 1 0 000 2z"/>
+                </svg>
+                <span>Keranjang</span>
             </a>
 
             <a href="{{ route('notifikasi') }}" class="flex flex-col items-center gap-0.5 text-marunFigma/65 hover:text-marunFigma">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                     <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0a3 3 0 11-6 0h6z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0a3 3 0 11-6 0h6z"/>
                 </svg>
                 <span>Notifikasi</span>
             </a>
 
             <a href="{{ route('akun') }}" class="flex flex-col items-center gap-0.5 text-marunFigma/70 hover:text-marunFigma">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
-                    </svg>
+                </svg>
                 <span>Akun</span>
             </a>
         </nav>
     </div>
 
     <script>
+        const welcomeKey = 'jahitku_welcomed_{{ Auth::id() ?? "guest" }}';
+
+        document.addEventListener('DOMContentLoaded', function () {
+            const popup = document.getElementById('notif-popup');
+            if (popup && !sessionStorage.getItem(welcomeKey)) {
+                popup.classList.remove('hidden');
+                sessionStorage.setItem(welcomeKey, '1');
+            }
+        });
+
+        function closeWelcomePopup() {
+            const popup = document.getElementById('notif-popup');
+            if (popup) {
+                popup.classList.add('hidden');
+            }
+            sessionStorage.setItem(welcomeKey, '1');
+        }
+
         function toggleDrawer() {
             document.getElementById('side-drawer').classList.toggle('hidden');
         }

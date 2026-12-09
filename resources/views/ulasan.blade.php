@@ -1,5 +1,17 @@
 @php
     $reviewList = $reviews ?? [];
+    $fallbackProdImg = asset('images/product/dress-a-line.jpg');
+    $resolvedProdImg = trim((string) ($productImage ?? ''));
+    if ($resolvedProdImg === '') {
+        $resolvedProdImg = $fallbackProdImg;
+    } elseif (!\Illuminate\Support\Str::startsWith($resolvedProdImg, ['http://', 'https://'])) {
+        $resolvedProdImg = asset(ltrim($resolvedProdImg, '/'));
+    }
+
+    $totalReviews = count($reviewList);
+    $avgRating = $totalReviews > 0
+        ? number_format(collect($reviewList)->avg(fn ($r) => (float) ($r['rating'] ?? 5)), 1, '.', '')
+        : '4.9';
 @endphp
 
 <!DOCTYPE html>
@@ -56,12 +68,15 @@
 
             {{-- Ringkasan Produk --}}
             <div class="flex items-center gap-3 mb-3">
-                <img src="{{ $productImage }}" alt="{{ $productName }}" class="w-16 h-16 rounded-lg object-cover bg-stone-100">
+                <img src="{{ $resolvedProdImg }}"
+                     onerror="this.onerror=null; this.src='{{ $fallbackProdImg }}';"
+                     alt="{{ $productName }}"
+                     class="w-16 h-16 rounded-lg object-cover bg-stone-100 shrink-0">
                 <div>
                     <p class="text-xs font-bold text-black">{{ $productName }}</p>
                     <p class="text-xs font-bold text-black mt-0.5">Rp {{ number_format((int) $productPrice, 0, ',', '.') }}</p>
                     <p class="text-[10px] text-stone-600 mt-0.5">
-                        <span class="text-amber-400">★</span> 4.9 / 5.0 <span class="text-stone-400">(120 ulasan)</span>
+                        <span class="text-amber-400">★</span> {{ $avgRating }} / 5.0 <span class="text-stone-400">({{ $totalReviews }} ulasan)</span>
                     </p>
                 </div>
             </div>
@@ -81,12 +96,16 @@
             </div>
 
             {{-- Daftar Ulasan --}}
-            <div class="space-y-2.5 mb-4">
+            <div id="review-list" class="space-y-2.5 mb-4">
                 @foreach ($reviewList as $rev)
-                    <div class="rev-card border border-marunFigma/60 rounded-xl p-3" data-has-photo="{{ !empty($rev['has_photo']) ? '1' : '0' }}">
+                    @php
+                        $revPhotos = is_array($rev['photos'] ?? null) ? $rev['photos'] : [];
+                        $hasPhoto = !empty($rev['has_photo']) || count($revPhotos) > 0;
+                    @endphp
+                    <div class="rev-card border border-marunFigma/60 rounded-xl p-3" data-has-photo="{{ $hasPhoto ? '1' : '0' }}">
                         <div class="flex items-center gap-2 pb-1.5 border-b border-stone-200">
-                            <span class="w-5 h-5 rounded-full bg-rose-100 text-marunFigma text-[10px] font-bold flex items-center justify-center">
-                                {{ strtoupper(substr($rev['author'], 0, 1)) }}
+                            <span class="w-5 h-5 rounded-full bg-rose-100 text-marunFigma text-[10px] font-bold flex items-center justify-center shrink-0">
+                                {{ strtoupper(substr((string) ($rev['author'] ?? 'U'), 0, 1)) }}
                             </span>
                             <div class="min-w-0 flex-1">
                                 <p class="text-[11px] font-bold text-black leading-tight">{{ $rev['author'] }}</p>
@@ -99,15 +118,28 @@
                         </div>
                         <p class="text-[11px] text-black mt-1 leading-snug">{{ $rev['comment'] }}</p>
 
-                        @if (!empty($rev['photos']))
-                            <div class="flex items-center gap-2 mt-2">
-                                @foreach ($rev['photos'] as $ph)
-                                    <img src="{{ $ph }}" alt="Foto ulasan" class="w-12 h-12 rounded object-cover">
+                        @if (!empty($revPhotos))
+                            <div class="flex items-center gap-2 mt-2 flex-wrap">
+                                @foreach ($revPhotos as $ph)
+                                    @php
+                                        $phStr = trim((string) $ph);
+                                        $phSrc = \Illuminate\Support\Str::startsWith($phStr, ['http://', 'https://'])
+                                            ? $phStr
+                                            : asset(ltrim($phStr, '/'));
+                                    @endphp
+                                    <img src="{{ $phSrc }}"
+                                         onerror="this.onerror=null; this.src='{{ $fallbackProdImg }}';"
+                                         alt="Foto ulasan"
+                                         class="w-14 h-14 rounded-lg object-cover border border-marunFigma/20 bg-stone-100">
                                 @endforeach
                             </div>
                         @endif
                     </div>
                 @endforeach
+
+                <p id="empty-photo-msg" class="hidden text-center text-[11px] text-stone-500 py-6">
+                    Belum ada ulasan dengan foto.
+                </p>
             </div>
 
             <div class="flex justify-center">
@@ -128,10 +160,18 @@
             btn.classList.remove('bg-white', 'text-black', 'border', 'border-stone-400', 'font-semibold');
             btn.classList.add('bg-marunFigma', 'text-white', 'font-bold');
 
+            let visibleCount = 0;
             document.querySelectorAll('.rev-card').forEach(card => {
                 const hasPhoto = card.getAttribute('data-has-photo') === '1';
-                card.style.display = (mode === 'all' || hasPhoto) ? '' : 'none';
+                const show = (mode === 'all') || hasPhoto;
+                card.style.display = show ? '' : 'none';
+                if (show) visibleCount++;
             });
+
+            const emptyMsg = document.getElementById('empty-photo-msg');
+            if (emptyMsg) {
+                emptyMsg.classList.toggle('hidden', visibleCount > 0);
+            }
         }
     </script>
 </body>

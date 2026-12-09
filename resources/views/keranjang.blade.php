@@ -4,8 +4,9 @@
     $subtotal = 0;
 
     foreach ($items as $row) {
-        $qty = (int) ($row['qty'] ?? 1);
-        $price = (int) ($row['price'] ?? 0);
+        $rowArr = is_array($row) ? $row : (array) $row;
+        $qty = (int) ($rowArr['qty'] ?? 1);
+        $price = (int) ($rowArr['price'] ?? 0);
         $totalQty += $qty;
         $subtotal += $price * $qty;
     }
@@ -88,20 +89,39 @@
                 <div class="space-y-4 mb-5">
                     @foreach ($items as $key => $item)
                         @php
-                            $qty = (int) ($item['qty'] ?? 1);
-                            $price = (int) ($item['price'] ?? 0);
-                            $colorLabel = $item['color'] ?? 'Default';
-                            $sizeLabel = $item['size'] ?? 'M';
+                            $row = is_array($item) ? $item : (array) $item;
+                            $qty = (int) ($row['qty'] ?? 1);
+                            $price = (int) ($row['price'] ?? 0);
+                            $itemType = $row['item_type'] ?? 'product';
+                            $colorLabel = $row['color'] ?? 'Default';
+                            $sizeLabel = $row['size'] ?? 'M';
+                            $slug = $row['slug'] ?? null;
+                            $rawImage = trim((string) ($row['image'] ?? ''));
+
+                            $defaultAsset = $itemType === 'custom'
+                                ? 'images/product/dress-a-line.jpg'
+                                : ($slug ? "images/product/{$slug}.jpg" : 'images/product/dress-a-line.jpg');
+
+                            if ($rawImage !== '') {
+                                $itemImgSrc = \Illuminate\Support\Str::startsWith($rawImage, ['http://', 'https://', 'data:image/'])
+                                    ? $rawImage
+                                    : asset(ltrim($rawImage, '/'));
+                            } else {
+                                $itemImgSrc = asset($defaultAsset);
+                            }
+
+                            $fallbackImgSrc = asset($defaultAsset);
                         @endphp
                         <div class="flex items-stretch justify-between gap-3 pb-3 border-b border-stone-100">
-                            <img src="{{ $item['image'] ?? 'https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=400&q=80' }}"
-                                 alt="{{ $item['name'] }}"
+                            <img src="{{ $itemImgSrc }}"
+                                 onerror="this.onerror=null; this.src='{{ $fallbackImgSrc }}';"
+                                 alt="{{ $row['name'] ?? 'Produk JahitKu' }}"
                                  class="w-20 h-24 rounded-lg object-cover bg-stone-100 shrink-0">
 
                             <div class="flex-1 min-w-0 flex flex-col justify-between">
                                 <div class="flex items-start justify-between gap-2">
                                     <div class="min-w-0">
-                                        <h2 class="text-xs font-bold text-black truncate">{{ $item['name'] }}</h2>
+                                        <h2 class="text-xs font-bold text-black truncate">{{ $row['name'] ?? 'Produk JahitKu' }}</h2>
                                         <p class="text-[10px] text-stone-600 mt-0.5 truncate">
                                             {{ $colorLabel }} . {{ $sizeLabel }}
                                         </p>
@@ -151,6 +171,7 @@
                         <input id="voucher-code"
                                name="voucher_code"
                                type="text"
+                               value="{{ request('voucher_code', '') }}"
                                oninput="recalcVoucher({{ $subtotal }})"
                                placeholder="Masukkan Kode Voucher"
                                class="w-full border border-marunFigma/70 rounded px-3 py-2 text-xs text-black placeholder-stone-400 focus:outline-none focus:border-marunFigma">
@@ -208,8 +229,8 @@
             </a>
 
             <a href="{{ route('notifikasi') }}" class="flex flex-col items-center gap-0.5 text-marunFigma/65 hover:text-marunFigma">
-                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0a3 3 0 11-6 0h6z"/>
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0a3 3 0 11-6 0h6z"/>
                 </svg>
                 <span>Notifikasi</span>
             </a>
@@ -219,7 +240,6 @@
                     <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
                 </svg>
                 <span>Akun</span>
-            </a>
             </a>
         </nav>
     </div>

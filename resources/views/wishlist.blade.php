@@ -64,40 +64,63 @@
                 <div class="grid grid-cols-2 gap-x-3.5 gap-y-4">
                     @foreach ($items as $slug => $item)
                         @php
-                            $itemSlug = $item['slug'] ?? $slug;
-                            $detailHref = Route::has('produk.detail') && array_key_exists($itemSlug, jahitkuProducts())
+                            $row = is_array($item) ? $item : (array) $item;
+                            $itemSlug = $row['slug'] ?? (is_string($slug) ? $slug : null);
+                            $itemName = $row['name'] ?? 'Produk JahitKu';
+                            $itemPrice = (int) ($row['price'] ?? 0);
+                            $rawImage = trim((string) ($row['image'] ?? ''));
+
+                            $defaultAsset = $itemSlug
+                                ? "images/product/{$itemSlug}.jpg"
+                                : 'images/product/dress-a-line.jpg';
+
+                            if ($rawImage !== '') {
+                                $itemImgSrc = \Illuminate\Support\Str::startsWith($rawImage, ['http://', 'https://'])
+                                    ? $rawImage
+                                    : asset(ltrim($rawImage, '/'));
+                            } else {
+                                $itemImgSrc = asset($defaultAsset);
+                            }
+
+                            $fallbackImgSrc = asset($defaultAsset);
+
+                            $hasProductsHelper = function_exists('jahitkuProducts') && is_array(jahitkuProducts());
+                            $detailHref = ($itemSlug && Route::has('produk.detail') && (!$hasProductsHelper || array_key_exists($itemSlug, jahitkuProducts())))
                                 ? route('produk.detail', $itemSlug)
                                 : route('katalog');
                         @endphp
                         <div class="group">
                             <div class="relative aspect-square w-full rounded-sm overflow-hidden bg-stone-100">
                                 <a href="{{ $detailHref }}" class="block w-full h-full">
-                                    <img src="{{ $item['image'] }}"
-                                         alt="{{ $item['name'] }}"
+                                    <img src="{{ $itemImgSrc }}"
+                                         onerror="this.onerror=null; this.src='{{ $fallbackImgSrc }}';"
+                                         alt="{{ $itemName }}"
                                          class="w-full h-full object-cover group-hover:scale-105 transition duration-200">
                                 </a>
 
                                 {{-- Ribbon Bookmark Hati di Pojok Kanan Atas --}}
-                                <form method="POST"
-                                      action="{{ route('wishlist.hapus', $itemSlug) }}"
-                                      class="absolute top-0 right-2">
-                                    @csrf
-                                    <button type="submit"
-                                            title="Hapus dari Wishlist"
-                                            aria-label="Hapus {{ $item['name'] }} dari Wishlist"
-                                            class="w-6 h-7 bg-stone-600/85 hover:bg-marunFigma text-white flex items-center justify-center shadow transition"
-                                            style="clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);">
-                                        <svg class="w-3 h-3 fill-current -mt-0.5" viewBox="0 0 24 24">
-                                            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
-                                        </svg>
-                                    </button>
-                                </form>
+                                @if ($itemSlug)
+                                    <form method="POST"
+                                          action="{{ route('wishlist.hapus', $itemSlug) }}"
+                                          class="absolute top-0 right-2">
+                                        @csrf
+                                        <button type="submit"
+                                                title="Hapus dari Wishlist"
+                                                aria-label="Hapus {{ $itemName }} dari Wishlist"
+                                                class="w-6 h-7 bg-stone-600/85 hover:bg-marunFigma text-white flex items-center justify-center shadow transition"
+                                                style="clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);">
+                                            <svg class="w-3 h-3 fill-current -mt-0.5" viewBox="0 0 24 24">
+                                                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                                            </svg>
+                                        </button>
+                                    </form>
+                                @endif
                             </div>
 
                             <a href="{{ $detailHref }}" class="block mt-1.5">
-                                <p class="text-[11px] font-bold text-black truncate">{{ $item['name'] }}</p>
+                                <p class="text-[11px] font-bold text-black truncate">{{ $itemName }}</p>
                                 <p class="text-[11px] text-stone-700 mt-0.5">
-                                    Rp. {{ number_format((int) ($item['price'] ?? 0), 0, ',', '.') }}
+                                    Rp. {{ number_format($itemPrice, 0, ',', '.') }}
                                 </p>
                             </a>
                         </div>

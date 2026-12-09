@@ -1,12 +1,15 @@
 <?php
 
+use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ProfileController;
+use App\Services\OrderService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 if (!function_exists('jahitkuProducts')) {
     function jahitkuProducts(): array
@@ -241,111 +244,13 @@ if (!function_exists('jahitkuCreateOrderFromCart')) {
         ?string $paymentChannel = null,
         ?int $fallbackSubtotal = null
     ): array {
-        $cartRows = DB::table('cart_items')->where('user_id', $userId)->get();
-        $voucher = strtoupper(trim($voucherCode));
-
-        $subtotal = 0;
-        foreach ($cartRows as $item) {
-            $subtotal += (int) $item->price * (int) $item->qty;
-        }
-
-        if ($cartRows->isEmpty() && $fallbackSubtotal !== null && $fallbackSubtotal > 0) {
-            $subtotal = $fallbackSubtotal;
-        }
-
-        $discount = $voucher === 'JAHITKU10' ? (int) round($subtotal * 0.1) : 0;
-        $finalTotal = max(0, $subtotal - $discount);
-        $code = 'JK' . now()->format('YmdHis');
-
-        DB::transaction(function () use (
-            $userId,
-            $cartRows,
-            $code,
-            $paymentMethod,
-            $paymentChannel,
-            $voucher,
-            $subtotal,
-            $discount,
-            $finalTotal
-        ) {
-            $orderData = [
-                'code' => $code,
-                'user_id' => $userId,
-                'status_group' => 'diproses',
-                'status_text' => 'Sedang Diproses',
-                'step' => 2,
-                'payment_method' => $paymentMethod ?? 'Transfer Bank',
-                'payment_channel' => $paymentChannel,
-                'voucher_code' => $voucher !== '' ? $voucher : null,
-                'subtotal' => $subtotal,
-                'discount_amount' => $discount,
-                'total_amount' => $finalTotal,
-                'ordered_at' => now(),
-                'created_at' => now(),
-                'updated_at' => now(),
-            ];
-
-            if (Schema::hasColumn('orders', 'payment_status')) {
-                $orderData['payment_status'] = 'paid';
-            }
-
-            $orderId = DB::table('orders')->insertGetId($orderData);
-
-            if ($cartRows->isNotEmpty()) {
-                $orderItems = [];
-                foreach ($cartRows as $row) {
-                    $orderItems[] = [
-                        'order_id' => $orderId,
-                        'product_id' => $row->product_id,
-                        'item_type' => $row->item_type ?? 'product',
-                        'item_name' => $row->name,
-                        'variant_color' => $row->color,
-                        'variant_size' => $row->size,
-                        'unit_price' => (int) $row->price,
-                        'qty' => (int) $row->qty,
-                        'meta' => $row->meta,
-                        'created_at' => now(),
-                        'updated_at' => now(),
-                    ];
-                }
-                DB::table('order_items')->insert($orderItems);
-                DB::table('cart_items')->where('user_id', $userId)->delete();
-            } else {
-                DB::table('order_items')->insert([
-                    'order_id' => $orderId,
-                    'product_id' => null,
-                    'item_type' => 'product',
-                    'item_name' => 'Pesanan JahitKu',
-                    'variant_color' => '-',
-                    'variant_size' => '-',
-                    'unit_price' => $finalTotal,
-                    'qty' => 1,
-                    'meta' => null,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-            }
-
-            if (Schema::hasTable('notifications')) {
-                DB::table('notifications')->insert([
-                    'user_id' => $userId,
-                    'type' => 'pesanan',
-                    'icon' => 'bag',
-                    'title' => 'Pesanan #' . $code,
-                    'message' => 'Pembayaran diterima. Pesananmu sedang diproses oleh tim JahitKu.',
-                    'is_read' => false,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-            }
-        });
-
-        return [
-            'code' => $code,
-            'subtotal' => $subtotal,
-            'discount' => $discount,
-            'final_total' => $finalTotal,
-        ];
+        return app(OrderService::class)->createOrderFromCart(
+            userId: $userId,
+            voucherCode: $voucherCode,
+            paymentMethod: $paymentMethod,
+            paymentChannel: $paymentChannel,
+            fallbackSubtotal: $fallbackSubtotal
+        );
     }
 }
 
@@ -426,11 +331,32 @@ Route::post('/kustom-pakaian/checkout', function (Request $request) {
         'size_summary' => ['required', 'string'],
         'notes' => ['nullable', 'string'],
         'total' => ['required', 'integer', 'min:10000'],
+        'image' => ['nullable', 'string'],
+        'design_file' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:5120'],
     ]);
 
     $userId = (int) Auth::id();
     $products = jahitkuProducts();
     $defaultProductId = $products['dress-a-line']['id'] ?? null;
+    $fallbackImage = $products['dress-a-line']['image']
+        ?? 'https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=600&q=80';
+
+    $chosenImage = trim((string) ($data['image'] ?? '')) ?: $fallbackImage;
+
+    if ($request->hasFile('design_file')) {
+        $file = $request->file('design_file');
+        $uploadDir = public_path('images/custom');
+        if (!is_dir($uploadDir)) {
+            mkdir($uploadDir, 0755, true);
+        }
+        $fileName = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+        $file->move($uploadDir, $fileName);
+        $chosenImage = 'images/custom/' . $fileName;
+    }
+
+    if (Str::startsWith($chosenImage, 'data:image/') || mb_strlen($chosenImage) > 250) {
+        $chosenImage = $fallbackImage;
+    }
 
     DB::table('cart_items')->insert([
         'user_id' => $userId,
@@ -438,7 +364,7 @@ Route::post('/kustom-pakaian/checkout', function (Request $request) {
         'item_type' => 'custom',
         'name' => $data['title'] . ' (' . $data['fabric'] . ')',
         'price' => (int) $data['total'],
-        'image' => 'https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=600&q=80',
+        'image' => $chosenImage,
         'color' => $data['color'],
         'size' => $data['size_summary'],
         'qty' => 1,
@@ -471,6 +397,8 @@ Route::post('/permak-pakaian/submit', function (Request $request) {
         'notes' => ['nullable', 'string'],
         'delivery_method' => ['required', 'in:Antar ke toko,Jemput ke rumah'],
         'address' => ['nullable', 'string'],
+        'image' => ['nullable', 'string'],
+        'permak_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:5120'],
     ]);
 
     $pickupFee = $data['delivery_method'] === 'Jemput ke rumah' ? 15000 : 0;
@@ -479,13 +407,42 @@ Route::post('/permak-pakaian/submit', function (Request $request) {
     $products = jahitkuProducts();
     $defaultProductId = $products['kemeja-linen']['id'] ?? null;
 
+    $garmentDefaultMap = [
+        'Atasan' => 'images/product/kemeja-linen.jpg',
+        'Rok' => 'images/product/rok-plisket.jpg',
+        'Celana' => 'images/product/outer-linen.jpg',
+        'Dress' => 'images/product/dress-a-line.jpg',
+    ];
+
+    $fallbackAsset = $garmentDefaultMap[$data['garment_type']] ?? 'images/product/kemeja-linen.jpg';
+    $chosenImage = trim((string) ($data['image'] ?? ''));
+
+    if ($chosenImage === '') {
+        $chosenImage = $fallbackAsset;
+    }
+
+    if ($request->hasFile('permak_image')) {
+        $file = $request->file('permak_image');
+        $uploadDir = public_path('images/custom');
+        if (!is_dir($uploadDir)) {
+            mkdir($uploadDir, 0755, true);
+        }
+        $fileName = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+        $file->move($uploadDir, $fileName);
+        $chosenImage = 'images/custom/' . $fileName;
+    }
+
+    if (Str::startsWith($chosenImage, 'data:image/') || mb_strlen($chosenImage) > 250) {
+        $chosenImage = $fallbackAsset;
+    }
+
     DB::table('cart_items')->insert([
         'user_id' => $userId,
         'product_id' => $defaultProductId,
         'item_type' => 'alteration',
         'name' => 'Permak: ' . $data['service_name'] . ' (' . $data['garment_type'] . ')',
         'price' => $totalPrice,
-        'image' => 'https://images.unsplash.com/photo-1551488831-00ddcb6c6bd3?auto=format&fit=crop&w=600&q=80',
+        'image' => $chosenImage,
         'color' => '#5E1418',
         'size' => $data['delivery_method'],
         'qty' => 1,
@@ -690,390 +647,14 @@ Route::post('/wishlist/toggle', function (Request $request) {
     return back()->with('notif_wishlist', 'Produk berhasil dimasukkan ke Wishlist anda...');
 })->middleware(['auth'])->name('wishlist.toggle');
 
-Route::get('/pembayaran', function () {
-    $cart = jahitkuGetCart((int) Auth::id());
-    $subtotal = 0;
+Route::middleware(['auth'])->group(function () {
+    Route::get('/pembayaran', [PaymentController::class, 'index'])->name('pembayaran');
+    Route::post('/pembayaran/proses', [PaymentController::class, 'process'])->name('pembayaran.proses');
+    Route::post('/pembayaran/snap-token', [PaymentController::class, 'createSnapToken'])->name('pembayaran.snap.token');
+    Route::post('/pembayaran/midtrans-status', [PaymentController::class, 'updateStatus'])->name('pembayaran.midtrans.status');
+});
 
-    foreach ($cart as $item) {
-        $subtotal += (int) ($item['price'] ?? 0) * (int) ($item['qty'] ?? 1);
-    }
-
-    if ($subtotal === 0) {
-        $subtotal = 625000;
-    }
-
-    return view('pembayaran', [
-        'subtotal' => $subtotal,
-        'hasCartItems' => !empty($cart),
-    ]);
-})->middleware(['auth'])->name('pembayaran');
-
-Route::post('/pembayaran/proses', function (Request $request) {
-    $data = $request->validate([
-        'payment_method' => ['required', 'string'],
-        'payment_channel' => ['nullable', 'string'],
-        'voucher_code' => ['nullable', 'string'],
-        'subtotal' => ['required', 'integer', 'min:0'],
-    ]);
-
-    $result = jahitkuCreateOrderFromCart(
-        (int) Auth::id(),
-        (string) ($data['voucher_code'] ?? ''),
-        $data['payment_method'],
-        $data['payment_channel'] ?? null,
-        (int) $data['subtotal']
-    );
-
-    return redirect()->route('pembayaran')->with(
-        'payment_success',
-        'Pembayaran berhasil via ' . $data['payment_method'] . ($data['payment_channel'] ? ' (' . $data['payment_channel'] . ')' : '') . ' [#' . $result['code'] . '] — Rp ' . number_format($result['final_total'], 0, ',', '.')
-    );
-})->middleware(['auth'])->name('pembayaran.proses');
-
-Route::post('/pembayaran/snap-token', function (Request $request) {
-    $data = $request->validate([
-        'order_code' => ['nullable', 'string'],
-        'payment_method' => ['nullable', 'string'],
-        'payment_channel' => ['nullable', 'string'],
-        'voucher_code' => ['nullable', 'string'],
-        'subtotal' => ['required', 'integer', 'min:1000'],
-    ]);
-
-    $user = Auth::user();
-    $userId = (int) $user->id;
-
-    \Midtrans\Config::$serverKey = config('midtrans.server_key');
-    \Midtrans\Config::$isProduction = (bool) config('midtrans.is_production', false);
-    \Midtrans\Config::$isSanitized = (bool) config('midtrans.is_sanitized', true);
-    \Midtrans\Config::$is3ds = (bool) config('midtrans.is_3ds', true);
-
-    if (!empty($data['order_code'])) {
-        $existingOrder = DB::table('orders')
-            ->where('code', $data['order_code'])
-            ->where('user_id', $userId)
-            ->first();
-
-        if (!$existingOrder) {
-            return response()->json(['message' => 'Pesanan tidak ditemukan.'], 404);
-        }
-
-        $finalTotal = max(1000, (int) $existingOrder->total_amount);
-        $newCode = 'JK' . now()->format('YmdHis') . rand(10, 99);
-
-        $params = [
-            'transaction_details' => [
-                'order_id' => $newCode,
-                'gross_amount' => $finalTotal,
-            ],
-            'item_details' => [[
-                'id' => 'ORDER-' . $existingOrder->code,
-                'price' => $finalTotal,
-                'quantity' => 1,
-                'name' => mb_substr('Pembayaran Pesanan #' . $existingOrder->code, 0, 50),
-            ]],
-            'customer_details' => [
-                'first_name' => $user->name ?? 'Putri Aprilia',
-                'email' => $user->email ?? 'putri@example.com',
-                'phone' => $user->phone ?? '081234567890',
-            ],
-        ];
-
-        try {
-            $snapToken = \Midtrans\Snap::getSnapToken($params);
-        } catch (\Throwable $e) {
-            return response()->json([
-                'message' => 'Gagal membuat Snap Token Midtrans: ' . $e->getMessage(),
-            ], 500);
-        }
-
-        $updateOrder = [
-            'code' => $newCode,
-            'updated_at' => now(),
-        ];
-        if (Schema::hasColumn('orders', 'snap_token')) {
-            $updateOrder['snap_token'] = $snapToken;
-        }
-        DB::table('orders')->where('id', $existingOrder->id)->update($updateOrder);
-
-        return response()->json([
-            'snap_token' => $snapToken,
-            'order_code' => $newCode,
-            'total_amount' => $finalTotal,
-        ]);
-    }
-
-    $cartRows = DB::table('cart_items')->where('user_id', $userId)->get();
-    $voucher = strtoupper(trim((string) ($data['voucher_code'] ?? '')));
-
-    $subtotal = 0;
-    foreach ($cartRows as $item) {
-        $subtotal += (int) $item->price * (int) $item->qty;
-    }
-
-    if ($subtotal <= 0) {
-        $subtotal = (int) $data['subtotal'];
-    }
-
-    $discount = $voucher === 'JAHITKU10' ? (int) round($subtotal * 0.1) : 0;
-    $finalTotal = max(1000, $subtotal - $discount);
-    $code = 'JK' . now()->format('YmdHis');
-
-    $itemDetails = [];
-    if ($cartRows->isNotEmpty()) {
-        foreach ($cartRows as $row) {
-            $itemDetails[] = [
-                'id' => (string) ($row->product_id ?? $row->id),
-                'price' => (int) $row->price,
-                'quantity' => (int) $row->qty,
-                'name' => mb_substr((string) $row->name, 0, 50),
-            ];
-        }
-        if ($discount > 0) {
-            $itemDetails[] = [
-                'id' => 'VOUCHER-JAHITKU10',
-                'price' => -$discount,
-                'quantity' => 1,
-                'name' => 'Diskon Voucher JAHITKU10',
-            ];
-        }
-    } else {
-        $itemDetails[] = [
-            'id' => 'ORDER-' . $code,
-            'price' => $finalTotal,
-            'quantity' => 1,
-            'name' => 'Pesanan JahitKu',
-        ];
-    }
-
-    $params = [
-        'transaction_details' => [
-            'order_id' => $code,
-            'gross_amount' => $finalTotal,
-        ],
-        'item_details' => $itemDetails,
-        'customer_details' => [
-            'first_name' => $user->name ?? 'Putri Aprilia',
-            'email' => $user->email ?? 'putri@example.com',
-            'phone' => $user->phone ?? '081234567890',
-        ],
-    ];
-
-    try {
-        $snapToken = \Midtrans\Snap::getSnapToken($params);
-    } catch (\Throwable $e) {
-        return response()->json([
-            'message' => 'Gagal membuat Snap Token Midtrans: ' . $e->getMessage(),
-        ], 500);
-    }
-
-    DB::transaction(function () use (
-        $userId,
-        $cartRows,
-        $code,
-        $data,
-        $voucher,
-        $subtotal,
-        $discount,
-        $finalTotal,
-        $snapToken
-    ) {
-        $orderData = [
-            'code' => $code,
-            'user_id' => $userId,
-            'status_group' => 'menunggu',
-            'status_text' => 'Menunggu Pembayaran',
-            'step' => 1,
-            'payment_method' => $data['payment_method'] ?? 'Midtrans Snap',
-            'payment_channel' => $data['payment_channel'] ?? null,
-            'voucher_code' => $voucher !== '' ? $voucher : null,
-            'subtotal' => $subtotal,
-            'discount_amount' => $discount,
-            'total_amount' => $finalTotal,
-            'ordered_at' => now(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ];
-
-        if (Schema::hasColumn('orders', 'payment_status')) {
-            $orderData['payment_status'] = 'pending';
-        }
-        if (Schema::hasColumn('orders', 'snap_token')) {
-            $orderData['snap_token'] = $snapToken;
-        }
-
-        $orderId = DB::table('orders')->insertGetId($orderData);
-
-        if ($cartRows->isNotEmpty()) {
-            $orderItems = [];
-            foreach ($cartRows as $row) {
-                $orderItems[] = [
-                    'order_id' => $orderId,
-                    'product_id' => $row->product_id,
-                    'item_type' => $row->item_type ?? 'product',
-                    'item_name' => $row->name,
-                    'variant_color' => $row->color,
-                    'variant_size' => $row->size,
-                    'unit_price' => (int) $row->price,
-                    'qty' => (int) $row->qty,
-                    'meta' => $row->meta,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ];
-            }
-            DB::table('order_items')->insert($orderItems);
-        } else {
-            DB::table('order_items')->insert([
-                'order_id' => $orderId,
-                'product_id' => null,
-                'item_type' => 'product',
-                'item_name' => 'Pesanan JahitKu',
-                'variant_color' => '-',
-                'variant_size' => '-',
-                'unit_price' => $finalTotal,
-                'qty' => 1,
-                'meta' => null,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
-        }
-    });
-
-    return response()->json([
-        'snap_token' => $snapToken,
-        'order_code' => $code,
-        'total_amount' => $finalTotal,
-    ]);
-})->middleware(['auth'])->name('pembayaran.snap.token');
-
-Route::post('/pembayaran/midtrans-status', function (Request $request) {
-    $data = $request->validate([
-        'order_code' => ['required', 'string'],
-        'status' => ['required', 'in:paid,pending,failed'],
-        'payment_type' => ['nullable', 'string'],
-    ]);
-
-    $userId = (int) Auth::id();
-    $order = DB::table('orders')
-        ->where('code', $data['order_code'])
-        ->where('user_id', $userId)
-        ->first();
-
-    if (!$order) {
-        return response()->json(['message' => 'Pesanan tidak ditemukan.'], 404);
-    }
-
-    $statusGroup = 'menunggu';
-    $statusText = 'Menunggu Pembayaran';
-    $step = 1;
-
-    if ($data['status'] === 'paid') {
-        $statusGroup = 'diproses';
-        $statusText = 'Sedang Diproses';
-        $step = 2;
-        DB::table('cart_items')->where('user_id', $userId)->delete();
-    } elseif ($data['status'] === 'failed') {
-        $statusGroup = 'dibatalkan';
-        $statusText = 'Pembayaran Gagal / Dibatalkan';
-        $step = 1;
-    }
-
-    $updateData = [
-        'payment_channel' => $data['payment_type'] ?? $order->payment_channel,
-        'status_group' => $statusGroup,
-        'status_text' => $statusText,
-        'step' => $step,
-        'updated_at' => now(),
-    ];
-
-    if (Schema::hasColumn('orders', 'payment_status')) {
-        $updateData['payment_status'] = $data['status'];
-    }
-
-    DB::table('orders')
-        ->where('id', $order->id)
-        ->update($updateData);
-
-    if ($data['status'] === 'paid' && Schema::hasTable('notifications')) {
-        DB::table('notifications')->insert([
-            'user_id' => $userId,
-            'type' => 'pesanan',
-            'icon' => 'bag',
-            'title' => 'Pembayaran Berhasil #' . $order->code,
-            'message' => 'Pembayaran via Midtrans berhasil dikonfirmasi. Pesananmu sedang diproses.',
-            'is_read' => false,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-    }
-
-    return response()->json(['ok' => true, 'status' => $data['status']]);
-})->middleware(['auth'])->name('pembayaran.midtrans.status');
-
-Route::post('/midtrans/callback', function (Request $request) {
-    \Midtrans\Config::$serverKey = config('midtrans.server_key');
-    \Midtrans\Config::$isProduction = (bool) config('midtrans.is_production', false);
-
-    $payload = $request->all();
-    $orderIdCode = $payload['order_id'] ?? null;
-    $transactionStatus = $payload['transaction_status'] ?? null;
-    $fraudStatus = $payload['fraud_status'] ?? null;
-
-    if (!$orderIdCode || !$transactionStatus) {
-        return response()->json(['message' => 'Invalid payload'], 400);
-    }
-
-    $order = DB::table('orders')->where('code', $orderIdCode)->first();
-    if (!$order) {
-        return response()->json(['message' => 'Order not found'], 404);
-    }
-
-    $paymentStatus = 'pending';
-    $statusGroup = 'menunggu';
-    $statusText = 'Menunggu Pembayaran';
-    $step = 1;
-
-    if ($transactionStatus === 'capture') {
-        if ($fraudStatus === 'accept') {
-            $paymentStatus = 'paid';
-            $statusGroup = 'diproses';
-            $statusText = 'Sedang Diproses';
-            $step = 2;
-        }
-    } elseif ($transactionStatus === 'settlement') {
-        $paymentStatus = 'paid';
-        $statusGroup = 'diproses';
-        $statusText = 'Sedang Diproses';
-        $step = 2;
-    } elseif ($transactionStatus === 'pending') {
-        $paymentStatus = 'pending';
-        $statusGroup = 'menunggu';
-        $statusText = 'Menunggu Pembayaran';
-        $step = 1;
-    } elseif (in_array($transactionStatus, ['deny', 'expire', 'cancel'], true)) {
-        $paymentStatus = 'failed';
-        $statusGroup = 'dibatalkan';
-        $statusText = 'Pembayaran Gagal / Kedaluwarsa';
-        $step = 1;
-    }
-
-    $updateData = [
-        'payment_channel' => $payload['payment_type'] ?? $order->payment_channel,
-        'status_group' => $statusGroup,
-        'status_text' => $statusText,
-        'step' => $step,
-        'updated_at' => now(),
-    ];
-
-    if (Schema::hasColumn('orders', 'payment_status')) {
-        $updateData['payment_status'] = $paymentStatus;
-    }
-
-    DB::table('orders')
-        ->where('id', $order->id)
-        ->update($updateData);
-
-    return response()->json(['ok' => true]);
-})->name('midtrans.callback');
+Route::post('/midtrans/callback', [PaymentController::class, 'callback'])->name('midtrans.callback');
 
 Route::get('/notifikasi', function () {
     $userId = (int) Auth::id();
@@ -1197,55 +778,6 @@ Route::get('/pesanan-saya', function () {
     return view('pesanan-saya', ['orders' => $orders]);
 })->middleware(['auth'])->name('pesanan.saya');
 
-Route::post('/pesanan-saya/{code}/simulasi-bayar', function (string $code) {
-    if (config('midtrans.is_production', false)) {
-        return response()->json(['message' => 'Simulasi hanya tersedia pada mode Sandbox.'], 403);
-    }
-
-    $userId = (int) Auth::id();
-    $order = DB::table('orders')
-        ->where('code', $code)
-        ->where('user_id', $userId)
-        ->first();
-
-    if (!$order) {
-        return response()->json(['message' => 'Pesanan tidak ditemukan.'], 404);
-    }
-
-    $updateData = [
-        'payment_channel' => $order->payment_channel ?: 'sandbox_instant_sim',
-        'status_group' => 'diproses',
-        'status_text' => 'Sedang Diproses',
-        'step' => 2,
-        'updated_at' => now(),
-    ];
-
-    if (Schema::hasColumn('orders', 'payment_status')) {
-        $updateData['payment_status'] = 'paid';
-    }
-
-    DB::table('orders')
-        ->where('id', $order->id)
-        ->update($updateData);
-
-    DB::table('cart_items')->where('user_id', $userId)->delete();
-
-    if (Schema::hasTable('notifications')) {
-        DB::table('notifications')->insert([
-            'user_id' => $userId,
-            'type' => 'pesanan',
-            'icon' => 'bag',
-            'title' => 'Pembayaran Berhasil #' . $order->code,
-            'message' => 'Pembayaran simulasi Sandbox berhasil dikonfirmasi. Pesananmu sedang diproses.',
-            'is_read' => false,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-    }
-
-    return response()->json(['ok' => true]);
-})->middleware(['auth'])->name('pesanan.simulasi.bayar');
-
 Route::get('/lacak-pesanan/{code?}', function (?string $code = null) {
     $orders = jahitkuGetUserOrders((int) Auth::id());
     $selected = collect($orders)->firstWhere('code', $code) ?? ($orders[0] ?? [
@@ -1269,15 +801,28 @@ Route::get('/ulasan', function () {
             ->get();
 
         foreach ($rows as $row) {
-            $photos = is_string($row->photos) ? json_decode($row->photos, true) : ($row->photos ?? []);
+            $rawPhotos = is_string($row->photos) ? json_decode($row->photos, true) : ($row->photos ?? []);
+            $resolvedPhotos = [];
+
+            if (is_array($rawPhotos)) {
+                foreach ($rawPhotos as $photo) {
+                    $photoStr = trim((string) $photo);
+                    if ($photoStr !== '') {
+                        $resolvedPhotos[] = Str::startsWith($photoStr, ['http://', 'https://'])
+                            ? $photoStr
+                            : asset(ltrim($photoStr, '/'));
+                    }
+                }
+            }
+
             $reviews[] = [
                 'id' => (int) $row->id,
                 'author' => $row->author_name,
                 'time' => Carbon::parse($row->created_at)->format('d M Y'),
                 'rating' => (int) $row->rating,
-                'has_photo' => is_array($photos) && !empty($photos),
+                'has_photo' => !empty($resolvedPhotos),
                 'comment' => $row->comment ?? '',
-                'photos' => is_array($photos) ? $photos : [],
+                'photos' => $resolvedPhotos,
             ];
         }
     }
@@ -1303,6 +848,7 @@ Route::get('/ulasan', function () {
                 'rating' => 5,
                 'has_photo' => false,
                 'comment' => 'Warnanya cantik banget, sesuai dengan gambarnya.',
+                'photos' => [],
             ],
             [
                 'id' => 3,
@@ -1311,6 +857,7 @@ Route::get('/ulasan', function () {
                 'rating' => 5,
                 'has_photo' => false,
                 'comment' => 'Kualitas bahan & jahitan bagus banget. Bakal order lagi!',
+                'photos' => [],
             ],
         ];
     }
@@ -1333,11 +880,29 @@ Route::post('/beri-ulasan', function (Request $request) {
     $data = $request->validate([
         'rating' => ['required', 'integer', 'min:1', 'max:5'],
         'comment' => ['nullable', 'string', 'max:500'],
+        'photos' => ['nullable', 'array', 'max:3'],
+        'photos.*' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:5120'],
     ]);
 
     $user = Auth::user();
     $products = jahitkuProducts();
     $defaultProductId = $products['dress-a-line']['id'] ?? null;
+
+    $savedPhotos = [];
+    if ($request->hasFile('photos')) {
+        $uploadDir = public_path('images/reviews');
+        if (!is_dir($uploadDir)) {
+            mkdir($uploadDir, 0755, true);
+        }
+
+        foreach (array_slice($request->file('photos'), 0, 3) as $file) {
+            if ($file && $file->isValid()) {
+                $fileName = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+                $file->move($uploadDir, $fileName);
+                $savedPhotos[] = 'images/reviews/' . $fileName;
+            }
+        }
+    }
 
     if (Schema::hasTable('reviews') && $user) {
         DB::table('reviews')->insert([
@@ -1346,7 +911,7 @@ Route::post('/beri-ulasan', function (Request $request) {
             'author_name' => $user->name ?? 'Putri Aprilia',
             'rating' => (int) $data['rating'],
             'comment' => trim((string) ($data['comment'] ?? '')) ?: 'Pengalaman belanja memuaskan.',
-            'photos' => null,
+            'photos' => !empty($savedPhotos) ? json_encode($savedPhotos) : null,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -1533,6 +1098,179 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+});
+
+// =========================================================================
+// PANEL ADMIN DESKTOP (/admin) - TERPISAH DARI ALUR CUSTOMER
+// =========================================================================
+Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/', function () {
+        $orders = [];
+        if (Schema::hasTable('orders')) {
+            $orderRows = DB::table('orders')
+                ->leftJoin('users', 'orders.user_id', '=', 'users.id')
+                ->select('orders.*', 'users.name as customer_name', 'users.email as customer_email')
+                ->orderByDesc('orders.ordered_at')
+                ->orderByDesc('orders.id')
+                ->get();
+
+            $itemsByOrder = Schema::hasTable('order_items')
+                ? DB::table('order_items')->whereIn('order_id', $orderRows->pluck('id'))->get()->groupBy('order_id')
+                : collect();
+
+            foreach ($orderRows as $row) {
+                $items = $itemsByOrder->get($row->id, collect());
+                $orders[] = [
+                    'id' => (int) $row->id,
+                    'code' => $row->code,
+                    'customer_name' => $row->customer_name ?? 'Customer JahitKu',
+                    'customer_email' => $row->customer_email ?? '-',
+                    'total_amount' => (int) $row->total_amount,
+                    'payment_method' => $row->payment_method ?? '-',
+                    'payment_status' => $row->payment_status ?? 'pending',
+                    'status_group' => $row->status_group ?? 'diproses',
+                    'status_text' => $row->status_text ?? 'Pesanan Diproses',
+                    'step' => (int) ($row->step ?? 1),
+                    'ordered_at' => $row->ordered_at
+                        ? Carbon::parse($row->ordered_at)->format('d M Y, H:i')
+                        : Carbon::parse($row->created_at)->format('d M Y, H:i'),
+                    'items' => $items->map(fn ($it) => $it->item_name . ' (' . ($it->variant_size ?? '-') . ') x' . $it->qty)->all(),
+                ];
+            }
+        }
+
+        $products = array_values(jahitkuProducts());
+
+        $reviews = [];
+        if (Schema::hasTable('reviews')) {
+            $reviews = DB::table('reviews')
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->get()
+                ->map(function ($r) {
+                    return [
+                        'id' => (int) $r->id,
+                        'author' => $r->author_name,
+                        'rating' => (int) $r->rating,
+                        'comment' => $r->comment,
+                        'time' => Carbon::parse($r->created_at)->format('d M Y'),
+                    ];
+                })->all();
+        }
+
+        $stats = [
+            'total_orders' => count($orders),
+            'total_revenue' => collect($orders)->sum('total_amount'),
+            'total_products' => count($products),
+            'total_reviews' => count($reviews),
+        ];
+
+        return view('admin.dashboard', [
+            'stats' => $stats,
+            'orders' => $orders,
+            'products' => $products,
+            'reviews' => $reviews,
+        ]);
+    })->name('dashboard');
+
+    Route::post('/pesanan/{id}/status', function (Request $request, int $id) {
+        $data = $request->validate([
+            'status_group' => ['required', 'in:belum_bayar,diproses,dikirim,selesai,dibatalkan'],
+            'payment_status' => ['required', 'in:pending,paid,failed'],
+            'step' => ['required', 'integer', 'min:1', 'max:4'],
+        ]);
+
+        $statusLabelMap = [
+            'belum_bayar' => 'Menunggu Pembayaran',
+            'diproses' => 'Sedang Dijahit / Diproses',
+            'dikirim' => 'Pesanan Dalam Pengiriman',
+            'selesai' => 'Pesanan Selesai',
+            'dibatalkan' => 'Pesanan Dibatalkan',
+        ];
+
+        if (Schema::hasTable('orders')) {
+            $order = DB::table('orders')->where('id', $id)->first();
+            if ($order) {
+                DB::table('orders')->where('id', $id)->update([
+                    'status_group' => $data['status_group'],
+                    'status_text' => $statusLabelMap[$data['status_group']] ?? 'Pesanan Diproses',
+                    'payment_status' => $data['payment_status'],
+                    'step' => (int) $data['step'],
+                    'updated_at' => now(),
+                ]);
+
+                if (Schema::hasTable('notifications') && $order->user_id) {
+                    DB::table('notifications')->insert([
+                        'user_id' => $order->user_id,
+                        'type' => 'pesanan',
+                        'icon' => 'bag',
+                        'title' => 'Update Pesanan #' . $order->code,
+                        'message' => 'Status pesanan diperbarui menjadi: ' . ($statusLabelMap[$data['status_group']] ?? 'Diproses'),
+                        'is_read' => false,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
+            }
+        }
+
+        return redirect()->route('admin.dashboard')->with('admin_notif', 'Status pesanan berhasil diperbarui!');
+    })->name('pesanan.status');
+
+    Route::post('/produk/simpan', function (Request $request) {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'category' => ['required', 'in:wanita,pria,bahan'],
+            'price' => ['required', 'integer', 'min:1000'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'image_file' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:5120'],
+        ]);
+
+        if (!Schema::hasTable('products')) {
+            return redirect()->route('admin.dashboard')->with('admin_notif', 'Tabel products belum tersedia.');
+        }
+
+        $slug = Str::slug($data['name']) . '-' . rand(10, 99);
+        $imagePath = 'images/product/dress-a-line.jpg';
+
+        if ($request->hasFile('image_file')) {
+            $file = $request->file('image_file');
+            $uploadDir = public_path('images/product');
+            if (!is_dir($uploadDir)) {
+                mkdir($uploadDir, 0755, true);
+            }
+            $fileName = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+            $file->move($uploadDir, $fileName);
+            $imagePath = 'images/product/' . $fileName;
+        }
+
+        DB::table('products')->insert([
+            'slug' => $slug,
+            'name' => trim($data['name']),
+            'category' => $data['category'],
+            'price' => (int) $data['price'],
+            'original_price' => (int) round($data['price'] * 1.2),
+            'discount' => '17%',
+            'rating' => '5.0',
+            'reviews_count' => 0,
+            'description' => trim((string) ($data['description'] ?? 'Produk jahitan berkualitas dari JahitKu Official.')),
+            'image' => $imagePath,
+            'colors' => json_encode(['#5E1418', '#111111', '#F5F5F4']),
+            'sizes' => json_encode($data['category'] === 'bahan' ? ['1m', '2m', '3m', 'Custom'] : ['S', 'M', 'L', 'XL']),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return redirect()->route('admin.dashboard')->with('admin_notif', 'Produk baru berhasil ditambahkan ke katalog!');
+    })->name('produk.simpan');
+
+    Route::post('/ulasan/{id}/hapus', function (int $id) {
+        if (Schema::hasTable('reviews')) {
+            DB::table('reviews')->where('id', $id)->delete();
+        }
+
+        return redirect()->route('admin.dashboard')->with('admin_notif', 'Ulasan berhasil dihapus.');
+    })->name('ulasan.hapus');
 });
 
 require __DIR__.'/auth.php';
